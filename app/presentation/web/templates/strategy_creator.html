@@ -1,0 +1,1202 @@
+{% extends "base.html" %}
+
+{% block title %}Kreator Strategii - Grid Futures Trader{% endblock %}
+{% block page_title %}Kreator Strategii{% endblock %}
+{% block page_subtitle %}Utwórz nową strategię grid trading{% endblock %}
+
+{% block head %}
+<!-- TradingView Advanced Charts -->
+<script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="main-content-wrapper strategy-creator-container" x-data="strategyCreator()">
+    <div class="grid grid-cols-1 lg:grid-cols-5 xl:grid-cols-7 gap-6">
+        <!-- Left Column - Strategy Form -->
+        <div class="lg:col-span-2 xl:col-span-3">
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-cog text-neon-primary"></i>
+                        Parametry Strategii
+                    </h3>
+                </div>
+                <div class="card-content">
+                    <form @submit.prevent="calculateGrid()" class="space-y-8">
+                        <!-- Basic Information Section -->
+                        <div class="form-section">
+                            <h4 class="form-section-title">
+                                <i class="fas fa-info-circle text-neon-primary"></i>
+                                Podstawowe Informacje
+                            </h4>
+                            <div class="form-section-content">
+                                <!-- Strategy Name -->
+                                <div class="form-group">
+                                    <label for="strategy-name" class="form-label">
+                                        <i class="fas fa-tag"></i>
+                                        Nazwa Strategii
+                                    </label>
+                                    <input 
+                                        type="text" 
+                                        id="strategy-name" 
+                                        x-model="form.name"
+                                        class="form-input" 
+                                        placeholder="np. BTC Grid Strategy #1"
+                                        required>
+                                </div>
+
+                                <!-- Symbol Selection -->
+                                <div class="form-group">
+                                    <label for="symbol" class="form-label">
+                                        <i class="fas fa-coins"></i>
+                                        Para Handlowa
+                                    </label>
+                                    <div class="relative">
+                                        <select 
+                                            id="symbol" 
+                                            x-model="form.symbol"
+                                            @change="onSymbolChange()"
+                                            class="form-select" 
+                                            :disabled="loadingSymbols"
+                                            required>
+                                            <option value="">
+                                                <span x-text="loadingSymbols ? 'Ładowanie symboli...' : 'Wybierz parę...'"></span>
+                                            </option>
+                                            <template x-for="symbol in availableSymbols" :key="symbol.symbol">
+                                                <option :value="symbol.symbol" x-text="`${symbol.base_asset}/${symbol.quote_asset}`"></option>
+                                            </template>
+                                        </select>
+                                        <div x-show="loadingSymbols" class="absolute right-3 top-1/2 transform -translate-y-1/2">
+                                            <i class="fas fa-spinner fa-spin text-neon-primary"></i>
+                                        </div>
+                                    </div>
+                                    <div class="form-help" x-show="selectedSymbolInfo">
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2">
+                                            <div class="bg-glass-light p-3 rounded-lg border border-gray-600/20">
+                                                <div class="text-sm text-gray-300">Precyzja ceny</div>
+                                                <div class="text-gray-100 font-medium" x-text="(selectedSymbolInfo?.price_precision || 'N/A') + ' miejsc'"></div>
+                                            </div>
+                                            <div class="bg-glass-light p-3 rounded-lg border border-gray-600/20">
+                                                <div class="text-sm text-gray-300">Min. ilość</div>
+                                                <div class="text-gray-100 font-medium" x-text="selectedSymbolInfo?.min_quantity ?? selectedSymbolInfo?.min_amount ?? 'N/A'"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Trading Parameters Section -->
+                        <div class="form-section">
+                            <h4 class="form-section-title">
+                                <i class="fas fa-cogs text-neon-secondary"></i>
+                                Parametry Tradingu
+                            </h4>
+                            <div class="form-section-content">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <!-- Peak Price -->
+                                    <div class="form-group">
+                                        <label for="peak-price" class="form-label">
+                                            <i class="fas fa-mountain"></i>
+                                            Szczyt (USDT)
+                                        </label>
+                                        <div class="input-group">
+                                            <input 
+                                                type="number" 
+                                                id="peak-price" 
+                                                x-model="form.peakPrice"
+                                                class="form-input" 
+                                                placeholder="43500.00"
+                                                :step="price_step"
+                                                min="0"
+                                                @input="onPeakPriceInput($event)"
+                                                @blur="onPeakPriceBlur()"
+                                                required>
+                                            <button 
+                                                type="button" 
+                                                @click="setPeakToCurrentPrice()"
+                                                class="btn btn-outline btn-sm"
+                                                :disabled="!selectedSymbolInfo?.current_price">
+                                                <i class="fas fa-crosshairs"></i>
+                                                Aktualna
+                                            </button>
+                                        </div>
+                                        <div class="form-help">
+                                            Cena startowa, od której siatka będzie rozłożona w dół
+                                        </div>
+                                    </div>
+
+                                    <!-- Capital -->
+                                    <div class="form-group">
+                                        <label for="capital" class="form-label">
+                                            <i class="fas fa-wallet"></i>
+                                            Kapitał (USDT)
+                                        </label>
+                                        <input 
+                                            type="number" 
+                                            id="capital" 
+                                            x-model="form.capital"
+                                            class="form-input" 
+                                            placeholder="1000.00"
+                                            step="0.01"
+                                            min="10"
+                                            required>
+                                        <div class="form-help">
+                                            Łączny budżet przeznaczony na strategię
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                    <!-- Step Percentage -->
+                                    <div class="form-group">
+                                        <label for="step-pct" class="form-label">
+                                            <i class="fas fa-percentage"></i>
+                                            Odstęp (%)
+                                        </label>
+                                        <input 
+                                            type="number" 
+                                            id="step-pct" 
+                                            x-model="form.stepPct"
+                                            class="form-input" 
+                                            placeholder="2.0"
+                                            step="0.1"
+                                            min="0.1"
+                                            max="10"
+                                            required>
+                                        <div class="form-help">
+                                            Odległość między poziomami
+                                        </div>
+                                    </div>
+
+                                    <!-- Range Percentage -->
+                                    <div class="form-group">
+                                        <label for="range-pct" class="form-label">
+                                            <i class="fas fa-arrows-alt-v"></i>
+                                            Zakres (%)
+                                        </label>
+                                        <input 
+                                            type="number" 
+                                            id="range-pct" 
+                                            x-model="form.rangePct"
+                                            class="form-input" 
+                                            placeholder="20.0"
+                                            step="0.1"
+                                            min="1"
+                                            max="50"
+                                            required>
+                                        <div class="form-help">
+                                            Głębokość siatki
+                                        </div>
+                                    </div>
+
+                                    <!-- Take Profit Percentage -->
+                                    <div class="form-group">
+                                        <label for="tp-pct" class="form-label">
+                                            <i class="fas fa-target"></i>
+                                            Take Profit (%)
+                                        </label>
+                                        <input 
+                                            type="number" 
+                                            id="tp-pct" 
+                                            x-model="form.tpPct"
+                                            class="form-input" 
+                                            placeholder="1.5"
+                                            step="0.1"
+                                            min="0.1"
+                                            max="10"
+                                            required>
+                                        <div class="form-help">
+                                            Procent zysku na poziom
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Advanced Settings Section -->
+                        <div class="form-section">
+                            <h4 class="form-section-title">
+                                <i class="fas fa-sliders-h text-yellow-400"></i>
+                                Ustawienia Zaawansowane
+                            </h4>
+                            <div class="form-section-content">
+                                <!-- Leverage (Optional) -->
+                                <div class="form-group">
+                                    <label for="leverage" class="form-label">
+                                        <i class="fas fa-chart-line"></i>
+                                        Dźwignia (opcjonalnie)
+                                    </label>
+                                    <select 
+                                        id="leverage" 
+                                        x-model="form.leverage"
+                                        class="form-select">
+                                        <option value="1">1x (bez dźwigni)</option>
+                                        <option value="2">2x</option>
+                                        <option value="3">3x</option>
+                                        <option value="5">5x</option>
+                                        <option value="10">10x</option>
+                                    </select>
+                                    <div class="form-help bg-yellow-900/20 border border-yellow-500/30 rounded-lg p-3 mt-2">
+                                        <i class="fas fa-exclamation-triangle text-yellow-400"></i>
+                                        <span class="text-yellow-300">Dźwignia zwiększa potencjalne zyski, ale także ryzyko strat</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="form-actions bg-glass-light border border-neon-primary/20 rounded-xl p-6">
+                            <div class="flex flex-col sm:flex-row gap-4">
+                                <button 
+                                    type="submit" 
+                                    class="btn btn-primary flex-1"
+                                    :disabled="calculating">
+                                    <i class="fas fa-calculator" :class="{'fa-spin': calculating}"></i>
+                                    <span x-text="calculating ? 'Obliczanie...' : 'Przelicz Siatkę'"></span>
+                                </button>
+                                <button 
+                                    type="button" 
+                                    @click="resetForm()"
+                                    class="btn btn-outline">
+                                    <i class="fas fa-undo"></i>
+                                    Reset
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Grid Summary Card -->
+            <div class="dashboard-card mt-6" x-show="gridCalculated">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-info-circle text-neon-secondary"></i>
+                        Podsumowanie Siatki
+                    </h3>
+                </div>
+                <div class="card-content">
+                    <div class="grid-summary">
+                        <div class="summary-item">
+                            <span class="summary-label">Liczba poziomów:</span>
+                            <span class="summary-value" x-text="gridSummary.levels"></span>
+                        </div>
+                        <div class="summary-item">
+                            <span class="summary-label">Kwota na poziom:</span>
+                            <span class="summary-value" x-text="'$' + gridSummary.amountPerLevel"></span>
+                        </div>
+                        <div class="summary-item">
+                            <span class="summary-label">Najniższa cena:</span>
+                            <span class="summary-value" x-text="'$' + gridSummary.lowestPrice"></span>
+                        </div>
+                        <div class="summary-item">
+                            <span class="summary-label">Potencjalny zysk:</span>
+                            <span class="summary-value text-neon-secondary" x-text="'$' + gridSummary.potentialProfit"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column - Chart and Grid Table -->
+        <div class="lg:col-span-3 xl:col-span-4 space-y-6">
+            <!-- TradingView Chart -->
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-chart-candlestick text-neon-primary"></i>
+                        Wykres z Wizualizacją Siatki
+                    </h3>
+                    <div class="card-actions">
+                        <select class="select-input" id="chart-timeframe">
+                            <option value="1">1m</option>
+                            <option value="5">5m</option>
+                            <option value="15" selected>15m</option>
+                            <option value="60">1h</option>
+                            <option value="240">4h</option>
+                            <option value="1D">1D</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="card-content">
+                    <div id="tradingview-chart" class="tradingview-chart h-96 lg:h-[500px] xl:h-[600px]"></div>
+                </div>
+            </div>
+
+            <!-- Grid Levels Table -->
+            <div class="dashboard-card" x-show="gridCalculated">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-table text-neon-secondary"></i>
+                        Poziomy Siatki
+                    </h3>
+                    <div class="card-actions">
+                        <button @click="exportGrid()" class="btn btn-outline btn-sm">
+                            <i class="fas fa-download"></i>
+                            Eksportuj CSV
+                        </button>
+                    </div>
+                </div>
+                <div class="card-content">
+                    <div class="table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Poziom</th>
+                                    <th>Cena BUY</th>
+                                    <th>Ilość</th>
+                                    <th>Wartość USDT</th>
+                                    <th>Cena TP</th>
+                                    <th>Zysk TP</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template x-for="(level, index) in gridLevels" :key="index">
+                                    <tr class="table-row">
+                                        <td data-label="Poziom">
+                                            <span class="level-badge" x-text="level.level_index"></span>
+                                        </td>
+                                        <td data-label="Cena BUY">
+                                            <span class="price-value" x-text="'$' + Number(level.level_price).toFixed(pricePrecision())"></span>
+                                        </td>
+                                        <td data-label="Ilość">
+                                            <span class="quantity-value" x-text="(Number(level.quantity) * leverageFactor()).toFixed(qtyPrecision())"></span>
+                                        </td>
+                                        <td data-label="Wartość USDT">
+                                            <span class="usdt-value" x-text="'$' + (Number(level.allocated_usdt) * leverageFactor()).toFixed(2)"></span>
+                                        </td>
+                                        <td data-label="Cena TP">
+                                            <span class="tp-price" x-text="'$' + Number(level.tp_price).toFixed(pricePrecision())"></span>
+                                        </td>
+                                        <td data-label="Zysk TP">
+                                            <span class="profit-value" x-text="'$' + (Number(level.tp_profit) * leverageFactor()).toFixed(2)"></span>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Strategy Actions -->
+            <div class="dashboard-card" x-show="gridCalculated">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-save text-neon-primary"></i>
+                        Akcje Strategii
+                    </h3>
+                </div>
+                <div class="card-content">
+                    <div class="flex flex-col sm:flex-row gap-4">
+                        <button 
+                            @click="saveStrategy()"
+                            class="btn btn-primary flex-1"
+                            :disabled="saving">
+                            <i class="fas fa-save" :class="{'fa-spin': saving}"></i>
+                            <span x-text="saving ? 'Zapisywanie...' : 'Zapisz'"></span>
+                        </button>
+                        
+                        <button 
+                            @click="resetForm()"
+                            class="btn btn-outline flex-1">
+                            <i class="fas fa-undo"></i>
+                            Resetuj
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function strategyCreator() {
+    return {
+        form: {
+            name: '',
+            symbol: '',
+            peakPrice: '',
+            capital: '',
+            stepPct: '2.0',
+            rangePct: '20.0',
+            tpPct: '1.5',
+            leverage: '1'
+        },
+        availableSymbols: [],
+        selectedSymbolInfo: null,
+        loadingSymbols: false,
+        calculating: false,
+        saving: false,
+        gridCalculated: false,
+        gridLevels: [],
+        gridSummary: {},
+        tradingViewWidget: null,
+        chartReady: false,
+        pendingSymbolUpdate: false,
+        gridLines: [],
+        price_step: '0.01',
+
+        init() {
+            this.initTradingView();
+            this.loadSymbols();
+            this.generateDefaultName();
+        },
+
+        async onSymbolChange() {
+            if (this.form.symbol) {
+                // Find selected symbol info
+                this.selectedSymbolInfo = this.availableSymbols.find(s => s.symbol === this.form.symbol) || null;
+
+                // Update step/precision immediately based on selected symbol
+                this.updatePrecisionDerived();
+                
+                // Fetch fresh ticker to ensure current price is displayed
+                try {
+                    const res = await api.getTicker(this.form.symbol);
+                    if (res?.success && res.data) {
+                        const lp = parseFloat(res.data.last_price ?? res.data.last ?? 0);
+                        if (!Number.isNaN(lp) && lp > 0) {
+                            this.selectedSymbolInfo = { ...(this.selectedSymbolInfo || { symbol: this.form.symbol }), current_price: lp };
+                            
+                            // Automatycznie ustaw aktualną cenę w polu "Szczyt (USDT)" z uwzględnieniem precyzji
+                            this.updatePrecisionDerived();
+                            this.form.peakPrice = this.formatPrice(lp);
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Failed to fetch ticker for symbol', this.form.symbol, e);
+                }
+
+                // Update TradingView symbol by recreating widget
+                this.updateTradingViewSymbol();
+            } else {
+                this.selectedSymbolInfo = null;
+                // Wyczyść pole szczyt gdy nie ma wybranego symbolu
+                this.form.peakPrice = '';
+                // Reset step to a sensible default
+                this.price_step = '0.01';
+            }
+        },
+
+        setPeakToCurrentPrice() {
+            if (!this.form.symbol) {
+                showToast('Najpierw wybierz parę handlową', 'warning');
+                return;
+            }
+            
+            if (!this.selectedSymbolInfo) {
+                showToast('Brak informacji o wybranej parze handlowej', 'warning');
+                return;
+            }
+            
+            if (!this.selectedSymbolInfo.current_price) {
+                showToast('Brak aktualnej ceny dla wybranej pary', 'warning');
+                return;
+            }
+            
+            this.form.peakPrice = this.formatPrice(this.selectedSymbolInfo.current_price);
+            showToast(`Ustawiono szczyt na aktualną cenę: ${this.selectedSymbolInfo.current_price}`, 'success');
+        },
+
+        async calculateGrid() {
+            this.calculating = true;
+            
+            try {
+                // Prepare request data with proper field names
+                const requestData = {
+                    symbol: this.form.symbol,
+                    peak_price: parseFloat(this.form.peakPrice),
+                    capital_usdt: parseFloat(this.form.capital),
+                    step_pct: parseFloat(this.form.stepPct),
+                    range_pct: parseFloat(this.form.rangePct),
+                    tp_pct: parseFloat(this.form.tpPct),
+                    leverage: parseInt(this.form.leverage),
+                    // Add symbol specifications if available
+                    ...(this.selectedSymbolInfo && {
+                        price_precision: this.selectedSymbolInfo.price_precision,
+                        quantity_precision: this.selectedSymbolInfo.quantity_precision,
+                        min_quantity: (this.selectedSymbolInfo.min_quantity ?? this.selectedSymbolInfo.min_amount)
+                    })
+                };
+
+                const response = await fetch('/api/v1/strategies/calculate-grid', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestData)
+                });
+
+                const result = await response.json();
+
+                if (!result.success) {
+                    throw new Error(result.error || 'Błąd obliczania siatki');
+                }
+
+                this.gridLevels = result.data.levels;
+                this.gridSummary = result.data.summary;
+                this.gridCalculated = true;
+                
+                // Update chart with grid visualization
+                this.updateChartWithGrid();
+                showToast('Siatka została obliczona pomyślnie', 'success');
+                
+            } catch (error) {
+                console.error('Error calculating grid:', error);
+                showToast(error.message || 'Błąd podczas obliczania siatki', 'error');
+            } finally {
+                this.calculating = false;
+            }
+        },
+
+        async saveAsDraft() {
+            this.saving = true;
+            
+            try {
+                const response = await fetch('/api/v1/strategies', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        ...this.form,
+                        status: 'draft',
+                        grid_levels: this.gridLevels
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Błąd zapisywania strategii');
+                }
+
+                const data = await response.json();
+                showToast('Strategia została zapisana jako szkic', 'success');
+                
+                // Redirect to strategy details
+                window.location.href = `/strategies/${data.id}`;
+                
+            } catch (error) {
+                console.error('Error saving strategy:', error);
+                showToast('Błąd podczas zapisywania strategii', 'error');
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async activateStrategy() {
+            if (!confirm('Czy na pewno chcesz aktywować tę strategię? Zlecenia zostaną wystawione na giełdzie.')) {
+                return;
+            }
+
+            this.saving = true;
+            
+            try {
+                const response = await fetch('/api/v1/strategies', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        ...this.form,
+                        status: 'active',
+                        grid_levels: this.gridLevels
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Błąd aktywowania strategii');
+                }
+
+                const data = await response.json();
+                showToast('Strategia została aktywowana pomyślnie', 'success');
+                
+                // Redirect to strategy details
+                window.location.href = `/strategies/${data.id}`;
+                
+            } catch (error) {
+                console.error('Error activating strategy:', error);
+                showToast('Błąd podczas aktywowania strategii', 'error');
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async saveStrategy() {
+            // Save strategy along with calculated grid to DB
+            if (!this.gridCalculated || this.gridLevels.length === 0) {
+                showToast('Najpierw przelicz siatkę strategii', 'warning');
+                return;
+            }
+            if (!this.form.name || !this.form.symbol) {
+                showToast('Uzupełnij nazwę i wybierz parę handlową', 'warning');
+                return;
+            }
+
+            this.saving = true;
+            try {
+                const payload = {
+                    name: this.form.name,
+                    symbol: this.form.symbol,
+                    peak_price: parseFloat(this.form.peakPrice),
+                    capital_usdt: parseFloat(this.form.capital),
+                    step_pct: parseFloat(this.form.stepPct),
+                    range_pct: parseFloat(this.form.rangePct),
+                    tp_pct: parseFloat(this.form.tpPct),
+                    leverage: parseInt(this.form.leverage || '1', 10),
+                    // notes can be extended later
+                };
+
+                const response = await fetch('/api/v1/strategies', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errText = await response.text();
+                    throw new Error(errText || 'Błąd zapisywania strategii');
+                }
+
+                const data = await response.json();
+                showToast('Strategia została zapisana', 'success');
+
+                // Redirect to strategy details
+                if (data && data.id) {
+                    window.location.href = `/strategies/${data.id}`;
+                }
+            } catch (error) {
+                console.error('Error saving strategy:', error);
+                showToast('Błąd podczas zapisywania strategii', 'error');
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        resetForm() {
+            this.form = {
+                name: '',
+                symbol: '',
+                peakPrice: '',
+                capital: '',
+                stepPct: '2.0',
+                rangePct: '20.0',
+                tpPct: '1.5',
+                leverage: '1'
+            };
+            this.gridCalculated = false;
+            this.gridLevels = [];
+            this.gridSummary = {};
+            this.selectedSymbolInfo = null;
+            this.chartReady = false;
+            this.pendingSymbolUpdate = false;
+            this.gridLines = [];
+            this.price_step = '0.01';
+
+            // Remove grid overlay
+            this.removeGridOverlay();
+
+            if (this.tradingViewWidget) {
+                try {
+                    this.tradingViewWidget.remove();
+                } catch (error) {
+                    console.log('Error removing TradingView widget:', error);
+                }
+                setTimeout(() => {
+                    this.initTradingView();
+                }, 100);
+            }
+
+            // Generate default name again after reset
+            this.generateDefaultName();
+        },
+
+        exportGrid() {
+            if (this.gridLevels.length === 0) return;
+            
+            const csvContent = this.generateCSV();
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `grid_strategy_${this.form.symbol}_${Date.now()}.csv`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+        },
+
+        generateCSV() {
+            const headers = ['Poziom', 'Cena BUY', 'Ilość', 'Wartość USDT', 'Cena TP', 'Zysk TP'];
+            const lv = this.leverageFactor();
+            const rows = this.gridLevels.map(level => [
+                level.level_index,
+                level.level_price,
+                Number(level.quantity) * lv,
+                Number(level.allocated_usdt) * lv,
+                level.tp_price,
+                Number(level.tp_profit) * lv
+            ]);
+            
+            return [headers, ...rows].map(row => row.join(',')).join('\n');
+        },
+
+        initTradingView(symbol = null, retryCount = 0) {
+            const maxRetries = 3;
+            const retryDelay = 2000; // 2 seconds
+            
+            try {
+                // Check if TradingView library is available
+                if (typeof TradingView === 'undefined') {
+                    throw new Error('TradingView library not loaded');
+                }
+                
+                // Clear existing widget
+                const container = document.getElementById('tradingview-chart');
+                if (container) {
+                    container.innerHTML = '';
+                }
+                
+                // Determine symbol to use
+                const selectedSymbol = symbol || this.form.symbol;
+                const cleanSymbol = selectedSymbol ? selectedSymbol.replace('_', '') : 'BTCUSDT';
+                
+                // Try different exchanges in order of preference
+                const exchanges = ['BINANCE', 'BYBIT', 'OKX', 'GATE'];
+                const currentExchange = exchanges[retryCount % exchanges.length];
+                const chartSymbol = `${currentExchange}:${cleanSymbol}`;
+
+                console.log(`TradingView widget initialized successfully with symbol: ${chartSymbol}`);
+
+                this.tradingViewWidget = new TradingView.widget({
+                    autosize: true,
+                    symbol: chartSymbol,
+                    interval: "15",
+                    timezone: "Europe/Warsaw",
+                    theme: "dark",
+                    style: "1",
+                    locale: "pl",
+                    toolbar_bg: "#1a1a1a",
+                    enable_publishing: false,
+                    hide_top_toolbar: false,
+                    hide_legend: true,
+                    save_image: false,
+                    container_id: "tradingview-chart",
+                    studies: [],
+                    disabled_features: [
+                        "use_localstorage_for_settings",
+                        "volume_force_overlay"
+                    ],
+                    enabled_features: [
+                        "hide_last_na_study_output"
+                    ],
+                    overrides: {
+                        "paneProperties.background": "#0f0f0f",
+                        "paneProperties.backgroundType": "solid",
+                        "paneProperties.vertGridProperties.color": "#1a1a1a",
+                        "paneProperties.horzGridProperties.color": "#1a1a1a",
+                        "symbolWatermarkProperties.transparency": 90,
+                        "scalesProperties.textColor": "#9ca3af",
+                        "scalesProperties.backgroundColor": "#0f0f0f"
+                    },
+                    loading_screen: {
+                        "backgroundColor": "#0f0f0f",
+                        "foregroundColor": "#00d4aa"
+                    },
+                    onChartReady: () => {
+                        console.log(`TradingView chart is ready with symbol: ${chartSymbol}`);
+                        this.chartReady = true;
+                        
+                        // Update grid visualization if grid is calculated
+                        if (this.gridCalculated && this.gridLevels.length > 0) {
+                            setTimeout(() => {
+                                this.updateChartWithGrid();
+                            }, 1000);
+                        }
+                    },
+                    // Handle symbol errors (invalid symbol)
+                    onSymbolError: (error) => {
+                        console.error(`Symbol error for ${chartSymbol}:`, error);
+                        
+                        // Try next exchange if available
+                        if (retryCount < exchanges.length * 2) {
+                            const nextExchange = exchanges[(retryCount + 1) % exchanges.length];
+                            console.log(`Symbol ${chartSymbol} not found, trying ${nextExchange}...`);
+                            setTimeout(() => {
+                                this.initTradingView(symbol, retryCount + 1);
+                            }, 1000);
+                        } else {
+                            const errorMsg = `Symbol ${cleanSymbol} nie jest dostępny na żadnej z obsługiwanych giełd (${exchanges.join(', ')})`;
+                            this.showChartFallback(selectedSymbol, errorMsg);
+                        }
+                    }
+                });
+                
+                // Initialize grid lines array and flags
+                this.gridLines = [];
+                this.chartReady = false;
+                
+                console.log('TradingView widget initialized successfully with symbol:', chartSymbol);
+                
+            } catch (error) {
+                console.error(`Error initializing TradingView widget with ${currentExchange}:`, error);
+                
+                // Retry logic with different exchanges
+                if (retryCount < exchanges.length * 2) { // Try each exchange twice
+                    const nextExchange = exchanges[(retryCount + 1) % exchanges.length];
+                    console.log(`Retrying TradingView initialization with ${nextExchange} (attempt ${retryCount + 1}/${exchanges.length * 2})...`);
+                    setTimeout(() => {
+                        this.initTradingView(symbol, retryCount + 1);
+                    }, retryDelay);
+                    return;
+                }
+                
+                // Final fallback: show error message in chart container
+                const errorMsg = `Symbol ${cleanSymbol} nie jest dostępny na żadnej z obsługiwanych giełd (${exchanges.join(', ')})`;
+                this.showChartFallback(symbol || this.form.symbol || 'BTCUSDT', errorMsg);
+            }
+        },
+
+        showChartFallback(symbol, errorMessage) {
+            const container = document.getElementById('tradingview-chart');
+            if (container) {
+                container.innerHTML = `
+                    <div class="flex items-center justify-center h-full bg-gray-900 rounded-lg border border-gray-700">
+                        <div class="text-center text-gray-400 p-8">
+                            <i class="fas fa-chart-line text-4xl mb-4 text-gray-500"></i>
+                            <h3 class="text-lg font-semibold mb-2 text-gray-300">Wykres tymczasowo niedostępny</h3>
+                            <p class="text-sm mb-2">Symbol: <span class="text-green-400">${symbol}</span></p>
+                            <p class="text-xs text-gray-500 mb-4">${errorMessage}</p>
+                            <button 
+                                onclick="window.strategyCreatorInstance.initTradingView('${symbol}')" 
+                                class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm transition-colors">
+                                <i class="fas fa-redo mr-2"></i>Spróbuj ponownie
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+        },
+
+        updateTradingViewSymbol() {
+            if (!this.form.symbol) {
+                console.log('No symbol selected');
+                return;
+            }
+            
+            console.log(`Updating TradingView symbol to: ${this.form.symbol}`);
+            
+            // Recreate the widget with new symbol
+            this.initTradingView(this.form.symbol);
+        },
+
+        updateChartWithGrid() {
+            if (this.gridLevels.length > 0) {
+                console.log('Updating chart with grid visualization, levels:', this.gridLevels.length);
+                // Wait a bit for chart to be fully rendered
+                setTimeout(() => {
+                    this.createGridOverlay();
+                }, 500);
+            } else {
+                console.log('No grid levels to visualize');
+            }
+        },
+
+        createGridOverlay() {
+            // Remove existing overlay
+            this.removeGridOverlay();
+            
+            // Get chart container
+            const chartContainer = document.getElementById('tradingview-chart');
+            if (!chartContainer) {
+                console.log('Chart container not found');
+                return;
+            }
+            
+            console.log('Creating grid overlay with', this.gridLevels.length, 'levels');
+            
+            // Create overlay container
+            const overlay = document.createElement('div');
+            overlay.id = 'grid-overlay';
+            overlay.style.cssText = `
+                position: absolute;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                pointer-events: none;
+                z-index: 1000;
+                overflow: visible;
+                border: 1px solid rgba(0, 212, 170, 0.3);
+            `;
+            
+            // Calculate price range for positioning
+            const maxPrice = Math.max(...this.gridLevels.map(l => Math.max(l.level_price, l.tp_price)));
+            const minPrice = Math.min(...this.gridLevels.map(l => l.level_price));
+            const priceRange = maxPrice - minPrice;
+            
+            console.log('Price range for overlay:', { minPrice, maxPrice, priceRange });
+            
+            // Add grid level indicators and horizontal lines
+            this.gridLevels.forEach((level, index) => {
+                // Calculate vertical position based on price (inverted because higher prices should be at top)
+                const buyPosition = ((maxPrice - level.level_price) / priceRange) * 70 + 15; // 15-85% range
+                const tpPosition = ((maxPrice - level.tp_price) / priceRange) * 70 + 15;
+                
+                console.log(`Level ${index}: BUY at ${buyPosition.toFixed(1)}%, TP at ${tpPosition.toFixed(1)}%`);
+                
+                // Create horizontal BUY line
+                const buyLine = document.createElement('div');
+                buyLine.className = 'grid-horizontal-line buy-line';
+                buyLine.style.cssText = `
+                    position: absolute;
+                    left: 0;
+                    right: 0;
+                    top: ${buyPosition}%;
+                    height: 2px;
+                    background: linear-gradient(90deg, 
+                        ${index === 0 ? '#00d4aa' : '#10b981'} 0%, 
+                        ${index === 0 ? 'rgba(0, 212, 170, 0.6)' : 'rgba(16, 185, 129, 0.6)'} 50%, 
+                        ${index === 0 ? 'rgba(0, 212, 170, 0.2)' : 'rgba(16, 185, 129, 0.2)'} 100%);
+                    transform: translateY(-50%);
+                    opacity: 0.8;
+                    box-shadow: 0 0 8px ${index === 0 ? 'rgba(0, 212, 170, 0.4)' : 'rgba(16, 185, 129, 0.4)'};
+                    animation: fadeInLine 0.5s ease-in-out ${index * 0.1}s both;
+                `;
+                
+                // Create horizontal TP line
+                const tpLine = document.createElement('div');
+                tpLine.className = 'grid-horizontal-line tp-line';
+                tpLine.style.cssText = `
+                    position: absolute;
+                    left: 0;
+                    right: 0;
+                    top: ${tpPosition}%;
+                    height: 1px;
+                    background: linear-gradient(90deg, 
+                        #f59e0b 0%, 
+                        rgba(245, 158, 11, 0.6) 50%, 
+                        rgba(245, 158, 11, 0.2) 100%);
+                    transform: translateY(-50%);
+                    opacity: 0.6;
+                    border-top: 1px dashed rgba(245, 158, 11, 0.4);
+                    animation: fadeInLine 0.5s ease-in-out ${index * 0.1 + 0.2}s both;
+                `;
+                
+                // Create BUY level indicator
+                const buyIndicator = document.createElement('div');
+                buyIndicator.className = 'grid-level-indicator buy-level';
+                buyIndicator.style.cssText = `
+                    position: absolute;
+                    right: 5px;
+                    top: ${buyPosition}%;
+                    background: ${index === 0 ? '#00d4aa' : '#10b981'};
+                    color: white;
+                    padding: 3px 10px;
+                    border-radius: 6px;
+                    font-size: 12px;
+                    font-weight: 700;
+                    box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+                    border: 2px solid ${index === 0 ? '#00d4aa' : '#10b981'};
+                    white-space: nowrap;
+                    transform: translateY(-50%);
+                    min-width: 120px;
+                    text-align: center;
+                    animation: fadeInIndicator 0.6s ease-in-out ${index * 0.1 + 0.3}s both;
+                `;
+                buyIndicator.textContent = `BUY ${index}: $${Number(level.level_price).toFixed(this.pricePrecision())}`;
+                
+                // Create TP level indicator
+                const tpIndicator = document.createElement('div');
+                tpIndicator.className = 'grid-level-indicator tp-level';
+                tpIndicator.style.cssText = `
+                    position: absolute;
+                    right: 140px;
+                    top: ${tpPosition}%;
+                    background: #f59e0b;
+                    color: white;
+                    padding: 3px 10px;
+                    border-radius: 6px;
+                    font-size: 12px;
+                    font-weight: 700;
+                    box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+                    border: 2px solid #f59e0b;
+                    white-space: nowrap;
+                    transform: translateY(-50%);
+                    min-width: 120px;
+                    text-align: center;
+                    animation: fadeInIndicator 0.6s ease-in-out ${index * 0.1 + 0.4}s both;
+                `;
+                tpIndicator.textContent = `TP ${index}: $${Number(level.tp_price).toFixed(this.pricePrecision())}`;
+                
+                // Add elements to overlay
+                overlay.appendChild(buyLine);
+                overlay.appendChild(tpLine);
+                overlay.appendChild(buyIndicator);
+                overlay.appendChild(tpIndicator);
+            });
+            
+            // Position overlay relative to chart container
+            chartContainer.style.position = 'relative';
+            chartContainer.appendChild(overlay);
+            
+            console.log('Grid overlay created and appended to chart container');
+            
+            // Add grid summary info
+            this.addGridSummaryOverlay(overlay);
+        },
+
+        addGridSummaryOverlay(overlay) {
+            const summaryBox = document.createElement('div');
+            summaryBox.className = 'grid-summary-overlay';
+            summaryBox.style.cssText = `
+                position: absolute;
+                top: 10px;
+                left: 10px;
+                background: rgba(15, 15, 15, 0.9);
+                border: 1px solid #00d4aa;
+                border-radius: 8px;
+                padding: 12px;
+                color: white;
+                font-size: 12px;
+                backdrop-filter: blur(10px);
+                box-shadow: 0 4px 12px rgba(0, 212, 170, 0.2);
+            `;
+            
+            summaryBox.innerHTML = `
+                <div style="color: #00d4aa; font-weight: 600; margin-bottom: 8px;">
+                    <i class="fas fa-th"></i> Siatka Grid
+                </div>
+                <div style="margin-bottom: 4px;">
+                    <span style="color: #9ca3af;">Poziomy:</span> 
+                    <span style="color: #10b981; font-weight: 600;">${this.gridLevels.length}</span>
+                </div>
+                <div style="margin-bottom: 4px;">
+                    <span style="color: #9ca3af;">Zakres:</span> 
+                    <span style="color: #10b981; font-weight: 600;">
+                        $${this.gridLevels[0]?.level_price.toFixed(2)} - $${this.gridLevels[this.gridLevels.length - 1]?.level_price.toFixed(2)}
+                    </span>
+                </div>
+                <div style="margin-bottom: 4px;">
+                    <span style="color: #9ca3af;">Kapitał:</span> 
+                    <span style="color: #10b981; font-weight: 600;">$${this.form.capital}</span>
+                </div>
+                <div>
+                    <span style="color: #9ca3af;">TP:</span> 
+                    <span style="color: #f59e0b; font-weight: 600;">${this.form.tpPct}%</span>
+                </div>
+            `;
+            
+            overlay.appendChild(summaryBox);
+        },
+
+        removeGridOverlay() {
+            const existingOverlay = document.getElementById('grid-overlay');
+            if (existingOverlay) {
+                console.log('Removing existing grid overlay');
+                existingOverlay.remove();
+            } else {
+                console.log('No existing grid overlay to remove');
+            }
+        },
+
+        // Helpers for precision, leverage and formatting
+        pricePrecision() {
+            return this.selectedSymbolInfo?.price_precision ?? 2;
+        },
+        qtyPrecision() {
+            return this.selectedSymbolInfo?.quantity_precision ?? 6;
+        },
+        leverageFactor() {
+            const lv = parseInt(this.form.leverage || '1', 10);
+            return Number.isNaN(lv) ? 1 : lv;
+        },
+        updatePrecisionDerived() {
+            const p = this.pricePrecision();
+            // produce a string step like "0.0010" aligned to precision
+            const step = Math.pow(10, -p);
+            this.price_step = step.toFixed(p);
+        },
+        formatPrice(value) {
+            const p = this.pricePrecision();
+            const num = Number(value || 0);
+            return Number.isFinite(num) ? num.toFixed(p) : '0';
+        },
+        async generateDefaultName() {
+            try {
+                const res = await fetch('/api/v1/strategies?limit=1000');
+                if (res.ok) {
+                    const arr = await res.json();
+                    const count = Array.isArray(arr) ? arr.length : 0;
+                    if (!this.form.name) {
+                        this.form.name = `Strategia #${count + 1}`;
+                    }
+                }
+            } catch (e) {
+                console.warn('Failed to generate default name', e);
+            }
+        },
+        
+        onPeakPriceInput(e) {
+            // Enforce decimal precision for price according to selected symbol
+            const p = this.pricePrecision();
+            const val = String(e.target.value ?? '');
+            if (!val) {
+                this.form.peakPrice = '';
+                return;
+            }
+            if (!val.includes('.')) {
+                // No decimals yet; leave as is
+                this.form.peakPrice = val;
+                return;
+            }
+            const [intPart, decPartRaw] = val.split('.');
+            const decPart = (decPartRaw || '').slice(0, p);
+            const normalized = decPart.length > 0 ? `${intPart}.${decPart}` : intPart;
+            this.form.peakPrice = normalized;
+        },
+        onPeakPriceBlur() {
+            // Normalize to exact precision on blur
+            if (this.form.peakPrice === '' || this.form.peakPrice === null || this.form.peakPrice === undefined) {
+                return;
+            }
+            const num = Number(this.form.peakPrice);
+            if (Number.isFinite(num)) {
+                this.form.peakPrice = this.formatPrice(num);
+            }
+        },
+ 
+        async loadSymbols() {
+            this.loadingSymbols = true;
+            try {
+                const result = await api.getSymbols();
+                
+                if (result.success) {
+                    this.availableSymbols = result.data;
+                } else {
+                    throw new Error(result.error || 'Błąd ładowania symboli');
+                }
+                
+            } catch (error) {
+                console.error('Error loading symbols:', error);
+                showToast('Błąd ładowania symboli', 'error');
+                // Fallback to empty array
+                this.availableSymbols = [];
+            } finally {
+                this.loadingSymbols = false;
+            }
+        }
+    }
+}
+
+// Make strategyCreator globally accessible for retry functionality
+document.addEventListener('DOMContentLoaded', function() {
+    if (window.strategyCreator) {
+        window.strategyCreatorInstance = window.strategyCreator;
+    }
+});
+</script>
+{% endblock %}

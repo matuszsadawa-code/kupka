@@ -1,0 +1,515 @@
+{% extends "base.html" %}
+
+{% block title %}Historia Transakcji - Grid Futures Trader{% endblock %}
+
+{% block breadcrumb_title %}Historia Transakcji{% endblock %}
+{% block page_title %}Historia Transakcji{% endblock %}
+{% block page_subtitle %}Przeglądaj wszystkie wykonane transakcje{% endblock %}
+
+{% block head %}
+<style>
+.transactions-filters {
+    background: var(--bg-glass);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-glass);
+    padding: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--space-3);
+    align-items: end;
+}
+
+@media (max-width: 768px) {
+    .filter-grid {
+        grid-template-columns: 1fr;
+        gap: var(--space-2);
+    }
+    
+    .transactions-filters {
+        padding: var(--space-3);
+        margin-bottom: var(--space-3);
+    }
+}
+
+.transactions-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--bg-glass);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid var(--border-glass);
+    font-size: 0.875rem;
+}
+
+@media (max-width: 768px) {
+    .transactions-table {
+        font-size: 0.75rem;
+    }
+    
+    .transactions-table th,
+    .transactions-table td {
+        padding: var(--space-2) var(--space-3);
+    }
+}
+
+.transactions-table th {
+    background: var(--bg-darker);
+    color: var(--text-secondary);
+    font-weight: 600;
+    padding: var(--space-4) var(--space-6);
+    text-align: left;
+    border-bottom: 1px solid var(--border-glass);
+}
+
+.transactions-table td {
+    padding: var(--space-4) var(--space-6);
+    border-bottom: 1px solid var(--border-glass);
+    vertical-align: middle;
+}
+
+.transactions-table tr:hover {
+    background: rgba(0, 212, 170, 0.05);
+}
+
+.side-badge {
+    padding: 0.25rem 0.75rem;
+    border-radius: var(--radius-full);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.side-buy {
+    background: rgba(34, 197, 94, 0.2);
+    color: var(--success);
+}
+
+.side-sell {
+    background: rgba(239, 68, 68, 0.2);
+    color: var(--danger);
+}
+
+.price-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 500;
+}
+
+.profit-positive {
+    color: var(--success);
+}
+
+.profit-negative {
+    color: var(--danger);
+}
+
+.pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-6);
+}
+
+.pagination button {
+    padding: var(--space-2) var(--space-4);
+    background: var(--bg-glass);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.pagination button:hover:not(:disabled) {
+    background: var(--primary-turquoise);
+    color: var(--text-primary);
+}
+
+.pagination button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.pagination .current {
+    background: var(--primary-turquoise);
+    color: var(--text-primary);
+}
+
+.export-btn {
+    background: var(--primary-turquoise);
+    color: var(--text-primary);
+    border: none;
+    padding: var(--space-3) var(--space-6);
+    border-radius: var(--radius-md);
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    white-space: nowrap;
+}
+
+.export-btn:hover {
+    background: var(--primary-turquoise-light);
+}
+
+@media (max-width: 768px) {
+    .export-btn {
+        padding: var(--space-2) var(--space-4);
+        font-size: 0.875rem;
+    }
+}
+
+.main-content-wrapper {
+    padding: var(--space-6);
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+@media (max-width: 768px) {
+    .main-content-wrapper {
+        padding: var(--space-4);
+    }
+}
+
+.table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+    .transactions-filters .flex {
+        flex-direction: column;
+        gap: var(--space-3);
+    }
+    
+    .transactions-filters h3 {
+        margin-bottom: 0;
+    }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="main-content-wrapper" x-data="transactionsPage()">
+    <!-- Filters -->
+    <div class="transactions-filters">
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="text-lg font-semibold text-white">Filtry</h3>
+            <button @click="exportTransactions()" class="export-btn">
+                <i class="fas fa-download mr-2"></i>
+                Eksportuj CSV
+            </button>
+        </div>
+        
+        <div class="filter-grid">
+            <div class="form-group">
+                <label class="form-label">Strategia</label>
+                <select x-model="filters.strategy_id" @change="loadTransactions()" class="select-input">
+                    <option value="">Wszystkie strategie</option>
+                    <template x-for="strategy in strategies" :key="strategy.id">
+                        <option :value="strategy.id" x-text="strategy.name"></option>
+                    </template>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Typ</label>
+                <select x-model="filters.side" @change="loadTransactions()" class="select-input">
+                    <option value="">Wszystkie</option>
+                    <option value="buy">Kupno</option>
+                    <option value="sell">Sprzedaż</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Data od</label>
+                <input type="date" x-model="filters.start_date" @change="loadTransactions()" class="text-input">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Data do</label>
+                <input type="date" x-model="filters.end_date" @change="loadTransactions()" class="text-input">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Limit</label>
+                <select x-model="filters.limit" @change="loadTransactions()" class="select-input">
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                    <option value="200">200</option>
+                    <option value="500">500</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading State -->
+    <div x-show="loading" class="text-center py-8">
+        <div class="spinner"></div>
+        <p class="mt-4 text-gray-400">Ładowanie transakcji...</p>
+    </div>
+
+    <!-- Transactions Table -->
+    <div x-show="!loading" class="dashboard-card">
+        <div class="card-header">
+            <h3 class="card-title">
+                <i class="fas fa-exchange-alt text-primary-turquoise"></i>
+                Transakcje
+            </h3>
+            <div class="text-sm text-gray-400">
+                Znaleziono <span x-text="transactions.length"></span> transakcji
+            </div>
+        </div>
+        
+        <div class="card-content p-0">
+            <div class="table-responsive">
+                <table class="transactions-table">
+                    <thead>
+                        <tr>
+                            <th>Data</th>
+                            <th>Strategia</th>
+                            <th>Symbol</th>
+                            <th>Typ</th>
+                            <th>Poziom</th>
+                            <th>Cena</th>
+                            <th>Ilość</th>
+                            <th>Wartość</th>
+                            <th>Opłata</th>
+                            <th>PnL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="transaction in transactions" :key="transaction.id">
+                            <tr>
+                                <td>
+                                    <span class="text-sm" x-text="formatDateTime(transaction.timestamp)"></span>
+                                </td>
+                                <td>
+                                    <span class="font-medium" x-text="transaction.strategy_name"></span>
+                                </td>
+                                <td>
+                                    <span class="font-mono text-sm" x-text="transaction.symbol"></span>
+                                </td>
+                                <td>
+                                    <span class="side-badge" :class="transaction.side === 'buy' ? 'side-buy' : 'side-sell'" x-text="transaction.side.toUpperCase()"></span>
+                                </td>
+                                <td>
+                                    <span class="text-sm" x-text="'#' + (transaction.grid_level || '-')"></span>
+                                </td>
+                                <td>
+                                    <span class="price-value" x-text="formatCurrency(transaction.price)"></span>
+                                </td>
+                                <td>
+                                    <span class="font-mono text-sm" x-text="transaction.quantity"></span>
+                                </td>
+                                <td>
+                                    <span class="price-value" x-text="formatCurrency(transaction.notional_value)"></span>
+                                </td>
+                                <td>
+                                    <span class="price-value text-orange-400" x-text="formatCurrency(transaction.fee)"></span>
+                                </td>
+                                <td>
+                                    <span class="price-value" :class="getPnLClass(transaction.pnl)" x-text="formatCurrency(transaction.pnl)"></span>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pagination -->
+    <div x-show="!loading && transactions.length > 0" class="pagination">
+        <button @click="previousPage()" :disabled="currentPage <= 1">
+            <i class="fas fa-chevron-left"></i>
+        </button>
+        
+        <template x-for="page in visiblePages" :key="page">
+            <button @click="goToPage(page)" :class="{ 'current': page === currentPage }" x-text="page"></button>
+        </template>
+        
+        <button @click="nextPage()" :disabled="!hasNextPage">
+            <i class="fas fa-chevron-right"></i>
+        </button>
+    </div>
+
+    <!-- Empty State -->
+    <div x-show="!loading && transactions.length === 0" class="text-center py-12">
+        <i class="fas fa-exchange-alt text-6xl text-gray-600 mb-4"></i>
+        <h3 class="text-xl font-semibold text-gray-400 mb-2">Brak transakcji</h3>
+        <p class="text-gray-500">Nie znaleziono transakcji dla wybranych filtrów.</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function transactionsPage() {
+    return {
+        transactions: [],
+        strategies: [],
+        loading: true,
+        currentPage: 1,
+        totalPages: 1,
+        hasNextPage: false,
+        
+        filters: {
+            strategy_id: '',
+            side: '',
+            start_date: '',
+            end_date: '',
+            limit: 100
+        },
+
+        async init() {
+            await this.loadStrategies();
+            await this.loadTransactions();
+        },
+
+        async loadStrategies() {
+            try {
+                const response = await fetch('/api/v1/strategies');
+                if (response.ok) {
+                    this.strategies = await response.json();
+                }
+            } catch (error) {
+                console.error('Error loading strategies:', error);
+            }
+        },
+
+        async loadTransactions() {
+            this.loading = true;
+            try {
+                const params = new URLSearchParams();
+                
+                Object.entries(this.filters).forEach(([key, value]) => {
+                    if (value) {
+                        params.append(key, value);
+                    }
+                });
+                
+                params.append('offset', (this.currentPage - 1) * this.filters.limit);
+
+                const response = await fetch(`/api/v1/stats/fills?${params}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    this.transactions = data.fills || [];
+                    this.hasNextPage = data.has_more || false;
+                    this.totalPages = Math.ceil(this.transactions.length / this.filters.limit);
+                } else {
+                    throw new Error('Failed to load transactions');
+                }
+            } catch (error) {
+                console.error('Error loading transactions:', error);
+                showToast('Błąd ładowania transakcji', 'error');
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async exportTransactions() {
+            try {
+                const params = new URLSearchParams();
+                Object.entries(this.filters).forEach(([key, value]) => {
+                    if (value && key !== 'limit') {
+                        params.append(key, value);
+                    }
+                });
+                params.append('limit', '10000'); // Export więcej danych
+
+                const response = await fetch(`/api/v1/stats/fills?${params}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    this.downloadCSV(data.fills || []);
+                }
+            } catch (error) {
+                console.error('Error exporting transactions:', error);
+                showToast('Błąd eksportu danych', 'error');
+            }
+        },
+
+        downloadCSV(data) {
+            const headers = ['Data', 'Strategia', 'Symbol', 'Typ', 'Poziom', 'Cena', 'Ilość', 'Wartość', 'Opłata', 'PnL'];
+            const csvContent = [
+                headers.join(','),
+                ...data.map(t => [
+                    this.formatDateTime(t.timestamp),
+                    t.strategy_name,
+                    t.symbol || '',
+                    t.side,
+                    t.grid_level || '',
+                    t.price,
+                    t.quantity,
+                    t.notional_value,
+                    t.fee,
+                    t.pnl || 0
+                ].join(','))
+            ].join('\n');
+
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `transakcje_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+        },
+
+        formatDateTime(timestamp) {
+            if (!timestamp) return '-';
+            return new Date(timestamp).toLocaleString('pl-PL');
+        },
+
+        formatCurrency(value) {
+            if (!value) return '$0.00';
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: 'USD',
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 6
+            }).format(value);
+        },
+
+        getPnLClass(value) {
+            if (!value || value === 0) return '';
+            return value > 0 ? 'profit-positive' : 'profit-negative';
+        },
+
+        get visiblePages() {
+            const pages = [];
+            const maxVisible = 5;
+            const start = Math.max(1, this.currentPage - Math.floor(maxVisible / 2));
+            const end = Math.min(this.totalPages, start + maxVisible - 1);
+            
+            for (let i = start; i <= end; i++) {
+                pages.push(i);
+            }
+            return pages;
+        },
+
+        goToPage(page) {
+            this.currentPage = page;
+            this.loadTransactions();
+        },
+
+        nextPage() {
+            if (this.hasNextPage) {
+                this.currentPage++;
+                this.loadTransactions();
+            }
+        },
+
+        previousPage() {
+            if (this.currentPage > 1) {
+                this.currentPage--;
+                this.loadTransactions();
+            }
+        }
+    };
+}
+</script>
+{% endblock %}

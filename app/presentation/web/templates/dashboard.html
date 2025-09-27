@@ -1,0 +1,757 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Grid Futures Trader{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}Przegląd aktywnych strategii i statystyk{% endblock %}
+
+{% block content %}
+<div class="main-content-wrapper dashboard-container">
+    <!-- KPI Cards Row -->
+    <div class="kpi-grid">
+        <!-- Profit 24h Card -->
+        <div class="kpi-card profit">
+            <div class="kpi-header">
+                <div class="kpi-icon">
+                    <i class="fas fa-chart-line"></i>
+                </div>
+                <div class="kpi-trend positive" id="profit-trend">
+                    <i class="fas fa-arrow-up"></i>
+                    <span>+12.5%</span>
+                </div>
+            </div>
+            <div class="kpi-content">
+                <h3 class="kpi-title">Zysk 24h</h3>
+                <p class="kpi-value text-neon-secondary" id="profit-24h">+$245.67</p>
+                <p class="kpi-subtitle">z $2,150.00 kapitału</p>
+            </div>
+        </div>
+
+        <!-- Active Strategies Card -->
+        <div class="kpi-card strategies">
+            <div class="kpi-header">
+                <div class="kpi-icon">
+                    <i class="fas fa-play-circle"></i>
+                </div>
+                <div class="kpi-badge">
+                    <span id="paused-strategies">2</span> wstrzymane
+                </div>
+            </div>
+            <div class="kpi-content">
+                <h3 class="kpi-title">Aktywne Strategie</h3>
+                <p class="kpi-value" id="active-strategies-count">5</p>
+                <p class="kpi-subtitle">z 7 utworzonych</p>
+            </div>
+        </div>
+
+        <!-- Active BUY Orders Card -->
+        <div class="kpi-card orders-buy">
+            <div class="kpi-header">
+                <div class="kpi-icon">
+                    <i class="fas fa-shopping-cart"></i>
+                </div>
+                <div class="kpi-status pending">
+                    <span>Oczekujące</span>
+                </div>
+            </div>
+            <div class="kpi-content">
+                <h3 class="kpi-title">Aktywne BUY</h3>
+                <p class="kpi-value text-info" id="active-buy-orders">23</p>
+                <p class="kpi-subtitle">łączna wartość: $1,245.50</p>
+            </div>
+        </div>
+
+        <!-- Active SELL Orders Card -->
+        <div class="kpi-card orders-sell">
+            <div class="kpi-header">
+                <div class="kpi-icon">
+                    <i class="fas fa-hand-holding-usd"></i>
+                </div>
+                <div class="kpi-status active">
+                    <span>Aktywne</span>
+                </div>
+            </div>
+            <div class="kpi-content">
+                <h3 class="kpi-title">Aktywne SELL</h3>
+                <p class="kpi-value text-neon-primary" id="active-sell-orders">18</p>
+                <p class="kpi-subtitle">potencjalny zysk: $89.23</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dashboard Grid -->
+    <div class="dashboard-grid">
+        <!-- Left Column - Charts and Performance -->
+        <div class="dashboard-left-column">
+            <!-- Performance Chart -->
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-chart-area text-neon-primary"></i>
+                        Wydajność Portfolio
+                    </h3>
+                    <div class="card-actions">
+                        <select class="select-input" id="performance-timeframe">
+                            <option value="24h">24h</option>
+                            <option value="7d" selected>7 dni</option>
+                            <option value="30d">30 dni</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="card-content">
+                    <div class="chart-container">
+                        <canvas id="performance-chart" width="400" height="200"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Active Strategies Overview -->
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-list-alt text-neon-secondary"></i>
+                        Aktywne Strategie
+                    </h3>
+                    <a href="{{ url_for('strategy_list') }}" class="btn btn-secondary btn-sm">
+                        Zobacz wszystkie
+                    </a>
+                </div>
+                <div class="card-content">
+                    <div class="strategies-list" id="active-strategies-list">
+                        <!-- Strategy Item 1 -->
+                        <div class="strategy-item">
+                            <div class="strategy-header">
+                                <div class="strategy-symbol">
+                                    <span class="symbol-text">BTC/USDT</span>
+                                    <span class="strategy-status status-active">Aktywna</span>
+                                </div>
+                                <div class="strategy-pnl positive">
+                                    <span>+$45.23</span>
+                                </div>
+                            </div>
+                            <div class="strategy-details">
+                                <div class="detail-item">
+                                    <span class="detail-label">Kapitał:</span>
+                                    <span class="detail-value">$500.00</span>
+                                </div>
+                                <div class="detail-item">
+                                    <span class="detail-label">Poziomy:</span>
+                                    <span class="detail-value">8/12</span>
+                                </div>
+                                <div class="detail-item">
+                                    <span class="detail-label">Cykle:</span>
+                                    <span class="detail-value">23</span>
+                                </div>
+                                <div class="detail-item">
+                                    <span class="detail-label">Performance:</span>
+                                    <span class="detail-value text-neon-secondary">+9.05%</span>
+                                </div>
+                            </div>
+                            <div class="strategy-actions">
+                                <button class="btn btn-sm btn-secondary" onclick="pauseStrategy('btc-usdt-1')">
+                                    <i class="fas fa-pause"></i>
+                                </button>
+                                <button class="btn btn-sm btn-primary" onclick="viewStrategy('btc-usdt-1')">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Strategy Item 2 -->
+                        <div class="strategy-item">
+                            <div class="strategy-header">
+                                <div class="strategy-symbol">
+                                    <span class="symbol-text">ETH/USDT</span>
+                                    <span class="strategy-status status-active">Aktywna</span>
+                                </div>
+                                <div class="strategy-pnl positive">
+                                    <span>+$28.91</span>
+                                </div>
+                            </div>
+                            <div class="strategy-details">
+                                <div class="detail-item">
+                                    <span class="detail-label">Kapitał:</span>
+                                    <span class="detail-value">$300.00</span>
+                                </div>
+                                <div class="detail-item">
+                                    <span class="detail-label">Poziomy:</span>
+                                    <span class="detail-value">5/8</span>
+                                </div>
+                                <div class="detail-item">
+                                    <span class="detail-label">Cykle:</span>
+                                    <span class="detail-value">15</span>
+                                </div>
+                                <div class="detail-item">
+                                    <span class="detail-label">Performance:</span>
+                                    <span class="detail-value text-neon-secondary">+9.64%</span>
+                                </div>
+                            </div>
+                            <div class="strategy-actions">
+                                <button class="btn btn-sm btn-secondary" onclick="pauseStrategy('eth-usdt-1')">
+                                    <i class="fas fa-pause"></i>
+                                </button>
+                                <button class="btn btn-sm btn-primary" onclick="viewStrategy('eth-usdt-1')">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column - Events and Quick Stats -->
+        <div class="dashboard-right-column">
+            <!-- Top/Bottom Performers -->
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-trophy text-warning"></i>
+                        Top/Bottom Performers
+                    </h3>
+                </div>
+                <div class="card-content">
+                    <div class="performers-list">
+                        <!-- Best Performer -->
+                        <div class="performer-item best">
+                            <div class="performer-info">
+                                <div class="performer-symbol">
+                                    <span class="symbol-text">BTC/USDT</span>
+                                    <span class="performer-badge best">
+                                        <i class="fas fa-crown"></i>
+                                        Najlepsza
+                                    </span>
+                                </div>
+                                <div class="performer-stats">
+                                    <span class="stat-item">ROI: +12.45%</span>
+                                    <span class="stat-item">Cykle: 45</span>
+                                </div>
+                            </div>
+                            <div class="performer-value positive">
+                                <span>+$156.78</span>
+                            </div>
+                        </div>
+
+                        <!-- Worst Performer -->
+                        <div class="performer-item worst">
+                            <div class="performer-info">
+                                <div class="performer-symbol">
+                                    <span class="symbol-text">ADA/USDT</span>
+                                    <span class="performer-badge worst">
+                                        <i class="fas fa-arrow-down"></i>
+                                        Najgorsza
+                                    </span>
+                                </div>
+                                <div class="performer-stats">
+                                    <span class="stat-item">ROI: +2.15%</span>
+                                    <span class="stat-item">Cykle: 8</span>
+                                </div>
+                            </div>
+                            <div class="performer-value positive">
+                                <span>+$12.34</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Events -->
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-bell text-info"></i>
+                        Ostatnie Zdarzenia
+                    </h3>
+                    <button class="btn btn-sm btn-secondary" onclick="clearEvents()">
+                        <i class="fas fa-trash"></i>
+                        Wyczyść
+                    </button>
+                </div>
+                <div class="card-content">
+                    <div class="events-list" id="recent-events">
+                        <!-- Events will be loaded dynamically -->
+                        <div class="event-item">
+                            <div class="event-icon success">
+                                <i class="fas fa-check-circle"></i>
+                            </div>
+                            <div class="event-content">
+                                <div class="event-title">BUY Order Filled</div>
+                                <div class="event-details">BTC/USDT @ $43,250.00 - Grid Level 3</div>
+                                <div class="event-time">2 minuty temu</div>
+                            </div>
+                        </div>
+
+                        <div class="event-item">
+                            <div class="event-icon info">
+                                <i class="fas fa-info-circle"></i>
+                            </div>
+                            <div class="event-content">
+                                <div class="event-title">Strategy Started</div>
+                                <div class="event-details">ETH/USDT Grid Strategy - $300 kapitał</div>
+                                <div class="event-time">15 minut temu</div>
+                            </div>
+                        </div>
+
+                        <div class="event-item">
+                            <div class="event-icon success">
+                                <i class="fas fa-dollar-sign"></i>
+                            </div>
+                            <div class="event-content">
+                                <div class="event-title">Take Profit Executed</div>
+                                <div class="event-details">BTC/USDT @ $43,680.00 - Zysk: +$12.45</div>
+                                <div class="event-time">32 minuty temu</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <i class="fas fa-bolt text-yellow-400"></i>
+                        Szybkie Akcje
+                    </h3>
+                </div>
+                <div class="card-content">
+                    <div class="quick-actions">
+                        <a href="{{ url_for('strategy_creator') }}" class="quick-action-btn primary">
+                            <i class="fas fa-plus"></i>
+                            <span>Nowa Strategia</span>
+                        </a>
+                        <button class="quick-action-btn secondary" onclick="pauseAllStrategies()">
+                            <i class="fas fa-pause"></i>
+                            <span>Wstrzymaj Wszystkie</span>
+                        </button>
+                        <button class="quick-action-btn secondary" onclick="refreshData()">
+                            <i class="fas fa-sync"></i>
+                            <span>Odśwież Dane</span>
+                        </button>
+                        <a href="{{ url_for('statistics') }}" class="quick-action-btn secondary">
+                            <i class="fas fa-chart-bar"></i>
+                            <span>Statystyki</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize performance chart
+    initializePerformanceChart();
+    
+    // Load dashboard data
+    loadDashboardData();
+    
+    // Set up auto-refresh
+    setInterval(refreshDashboardData, 30000); // Refresh every 30 seconds
+});
+
+function initializePerformanceChart() {
+    const ctx = document.getElementById('performance-chart').getContext('2d');
+    
+    // Sample data - will be replaced with real data
+    const data = {
+        labels: ['6d', '5d', '4d', '3d', '2d', '1d', 'Dziś'],
+        datasets: [{
+            label: 'PnL Skumulowany',
+            data: [0, 45, 78, 123, 156, 189, 245],
+            borderColor: '#00d4aa',
+            backgroundColor: 'rgba(0, 212, 170, 0.1)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.4
+        }]
+    };
+
+    const config = {
+        type: 'line',
+        data: data,
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                x: {
+                    grid: {
+                        color: 'rgba(255, 255, 255, 0.1)'
+                    },
+                    ticks: {
+                        color: '#9ca3af'
+                    }
+                },
+                y: {
+                    grid: {
+                        color: 'rgba(255, 255, 255, 0.1)'
+                    },
+                    ticks: {
+                        color: '#9ca3af',
+                        callback: function(value) {
+                            return '$' + value;
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    new Chart(ctx, config);
+}
+
+function loadDashboardData() {
+    // Load initial dashboard data
+    Promise.all([
+        fetch('/api/v1/stats/overview').then(res => res.json()),
+        fetch('/api/v1/stats/active-strategies?limit=5').then(res => res.json()),
+        fetch('/api/v1/stats/top-performers?limit=2').then(res => res.json())
+    ])
+    .then(([overviewData, activeStrategies, topPerformers]) => {
+        updateDashboardKPIs(overviewData);
+        updateActiveStrategiesList(activeStrategies);
+        updateTopPerformers(topPerformers);
+        loadPerformanceChart();
+    })
+    .catch(error => {
+        console.error('Error loading dashboard data:', error);
+        showToast('Błąd ładowania danych dashboard', 'error');
+    });
+}
+
+function refreshDashboardData() {
+    // Refresh dashboard data
+    loadDashboardData();
+    refreshEvents();
+}
+
+function updateDashboardKPIs(data) {
+    // Update KPI values using correct API field names
+    const profit24h = data.pnl_24h || 0;
+    const profitFormatted = profit24h >= 0 ? `+$${profit24h.toFixed(2)}` : `-$${Math.abs(profit24h).toFixed(2)}`;
+    document.getElementById('profit-24h').textContent = profitFormatted;
+    
+    document.getElementById('active-strategies-count').textContent = data.active_strategies || '0';
+    document.getElementById('paused-strategies').textContent = data.paused_strategies || '0';
+    document.getElementById('active-buy-orders').textContent = data.active_buy_orders || '0';
+    document.getElementById('active-sell-orders').textContent = data.active_tp_orders || '0';
+    
+    // Update trend indicator
+    const trendElement = document.getElementById('profit-trend');
+    if (trendElement) {
+        if (profit24h >= 0) {
+            trendElement.className = 'kpi-trend positive';
+            trendElement.innerHTML = '<i class="fas fa-arrow-up"></i><span>+' + ((profit24h / (data.active_capital_usdt || 1)) * 100).toFixed(1) + '%</span>';
+        } else {
+            trendElement.className = 'kpi-trend negative';
+            trendElement.innerHTML = '<i class="fas fa-arrow-down"></i><span>' + ((profit24h / (data.active_capital_usdt || 1)) * 100).toFixed(1) + '%</span>';
+        }
+    }
+}
+
+function refreshEvents() {
+    // Refresh recent events
+    fetch('/api/v1/stats/events?limit=10')
+        .then(response => response.json())
+        .then(events => {
+            updateEventsList(events);
+        })
+        .catch(error => {
+            console.error('Error refreshing events:', error);
+        });
+}
+
+function updateEventsList(events) {
+    const container = document.getElementById('recent-events');
+    if (!container || !events || events.length === 0) {
+        if (container) {
+            container.innerHTML = '<div class="text-center text-gray-500 py-4">Brak ostatnich zdarzeń</div>';
+        }
+        return;
+    }
+    
+    container.innerHTML = events.map(event => {
+        const iconClass = {
+            'success': 'fas fa-check-circle',
+            'info': 'fas fa-info-circle',
+            'warning': 'fas fa-exclamation-triangle',
+            'error': 'fas fa-times-circle'
+        }[event.icon_type] || 'fas fa-info-circle';
+        
+        return `
+            <div class="event-item">
+                <div class="event-icon ${event.icon_type}">
+                    <i class="${iconClass}"></i>
+                </div>
+                <div class="event-content">
+                    <div class="event-title">${event.display_title}</div>
+                    <div class="event-details">${event.display_details || event.symbol || ''}</div>
+                    <div class="event-time">${event.relative_time}</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function updateActiveStrategiesList(strategies) {
+    const container = document.getElementById('active-strategies-list');
+    if (!container || !strategies || strategies.length === 0) {
+        if (container) {
+            container.innerHTML = '<div class="text-center text-gray-500 py-4">Brak aktywnych strategii</div>';
+        }
+        return;
+    }
+    
+    container.innerHTML = strategies.map(strategy => {
+        const pnlClass = strategy.pnl_total >= 0 ? 'positive' : 'negative';
+        const pnlSign = strategy.pnl_total >= 0 ? '+' : '';
+        
+        return `
+            <div class="strategy-item">
+                <div class="strategy-header">
+                    <div class="strategy-symbol">
+                        <span class="symbol-text">${strategy.symbol}</span>
+                        <span class="strategy-status status-active">Aktywna</span>
+                    </div>
+                    <div class="strategy-pnl ${pnlClass}">
+                        <span>${pnlSign}$${strategy.pnl_total.toFixed(2)}</span>
+                    </div>
+                </div>
+                <div class="strategy-details">
+                    <div class="detail-item">
+                        <span class="detail-label">Kapitał:</span>
+                        <span class="detail-value">$${strategy.capital_usdt.toFixed(2)}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Poziomy:</span>
+                        <span class="detail-value">${strategy.active_levels}/${strategy.total_levels}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Cykle:</span>
+                        <span class="detail-value">${strategy.cycles_completed}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Performance:</span>
+                        <span class="detail-value text-neon-secondary">${pnlSign}${strategy.roi_pct.toFixed(2)}%</span>
+                    </div>
+                </div>
+                <div class="strategy-actions">
+                    <button class="btn btn-sm btn-secondary" onclick="pauseStrategy('${strategy.id}')">
+                        <i class="fas fa-pause"></i>
+                    </button>
+                    <button class="btn btn-sm btn-primary" onclick="viewStrategy('${strategy.id}')">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function updateTopPerformers(performersData) {
+    const container = document.querySelector('.performers-list');
+    if (!container || !performersData) return;
+    
+    const topPerformers = performersData.top_performers || [];
+    const bottomPerformers = performersData.bottom_performers || [];
+    
+    let html = '';
+    
+    // Best performer
+    if (topPerformers.length > 0) {
+        const best = topPerformers[0];
+        const pnlSign = best.pnl_total >= 0 ? '+' : '';
+        html += `
+            <div class="performer-item best">
+                <div class="performer-info">
+                    <div class="performer-symbol">
+                        <span class="symbol-text">${best.symbol}</span>
+                        <span class="performer-badge best">
+                            <i class="fas fa-crown"></i>
+                            Najlepsza
+                        </span>
+                    </div>
+                    <div class="performer-stats">
+                        <span class="stat-item">ROI: ${pnlSign}${best.roi_pct.toFixed(2)}%</span>
+                        <span class="stat-item">Cykle: ${best.cycles_completed}</span>
+                    </div>
+                </div>
+                <div class="performer-value positive">
+                    <span>${pnlSign}$${best.pnl_total.toFixed(2)}</span>
+                </div>
+            </div>
+        `;
+    }
+    
+    // Worst performer (but still positive/neutral)
+    if (bottomPerformers.length > 0) {
+        const worst = bottomPerformers[0];
+        const pnlSign = worst.pnl_total >= 0 ? '+' : '';
+        html += `
+            <div class="performer-item worst">
+                <div class="performer-info">
+                    <div class="performer-symbol">
+                        <span class="symbol-text">${worst.symbol}</span>
+                        <span class="performer-badge worst">
+                            <i class="fas fa-arrow-down"></i>
+                            Najgorsza
+                        </span>
+                    </div>
+                    <div class="performer-stats">
+                        <span class="stat-item">ROI: ${pnlSign}${worst.roi_pct.toFixed(2)}%</span>
+                        <span class="stat-item">Cykle: ${worst.cycles_completed}</span>
+                    </div>
+                </div>
+                <div class="performer-value positive">
+                    <span>${pnlSign}$${worst.pnl_total.toFixed(2)}</span>
+                </div>
+            </div>
+        `;
+    }
+    
+    container.innerHTML = html;
+}
+
+function pauseStrategy(strategyId) {
+    if (confirm('Czy na pewno chcesz wstrzymać tę strategię?')) {
+        fetch(`/api/v1/strategies/${strategyId}/pause`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            showToast('Strategia została wstrzymana', 'success');
+            refreshDashboardData();
+        })
+        .catch(error => {
+            showToast('Błąd podczas wstrzymywania strategii', 'error');
+        });
+    }
+}
+
+function viewStrategy(strategyId) {
+    // Redirect to strategy detail page
+    window.location.href = `/strategies/${strategyId}`;
+}
+
+function pauseAllStrategies() {
+    if (confirm('Czy na pewno chcesz wstrzymać wszystkie aktywne strategie?')) {
+        fetch('/api/v1/strategies/pause-all', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            showToast(`Wstrzymano ${data.success_count} strategii`, 'success');
+            if (data.errors && data.errors.length > 0) {
+                console.warn('Errors during pause-all:', data.errors);
+            }
+            refreshDashboardData();
+        })
+        .catch(error => {
+            showToast('Błąd podczas wstrzymywania strategii', 'error');
+        });
+    }
+}
+
+function clearEvents() {
+    if (confirm('Czy na pewno chcesz wyczyścić listę zdarzeń?')) {
+        const container = document.getElementById('recent-events');
+        if (container) {
+            container.innerHTML = '<div class="text-center text-gray-500 py-4">Lista zdarzeń została wyczyszczona</div>';
+        }
+        showToast('Lista zdarzeń została wyczyszczona', 'info');
+    }
+}
+
+function loadPerformanceChart() {
+    // Load performance data and update chart
+    fetch('/api/v1/stats/performance?days=7')
+        .then(response => response.json())
+        .then(data => {
+            updatePerformanceChart(data);
+        })
+        .catch(error => {
+            console.error('Error loading performance data:', error);
+        });
+}
+
+function updatePerformanceChart(performanceData) {
+    const ctx = document.getElementById('performance-chart');
+    if (!ctx || !performanceData || !performanceData.daily_data) return;
+    
+    // Destroy existing chart if it exists
+    if (window.performanceChart) {
+        window.performanceChart.destroy();
+    }
+    
+    const dailyData = performanceData.daily_data;
+    const labels = dailyData.map(item => {
+        const date = new Date(item.date);
+        return date.toLocaleDateString('pl-PL', { month: 'short', day: 'numeric' });
+    });
+    
+    const cumulativePnlData = dailyData.map(item => item.cumulative_pnl);
+    
+    const data = {
+        labels: labels,
+        datasets: [{
+            label: 'PnL Skumulowany',
+            data: cumulativePnlData,
+            borderColor: '#00d4aa',
+            backgroundColor: 'rgba(0, 212, 170, 0.1)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.4
+        }]
+    };
+
+    const config = {
+        type: 'line',
+        data: data,
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                x: {
+                    grid: {
+                        color: 'rgba(255, 255, 255, 0.1)'
+                    },
+                    ticks: {
+                        color: '#9ca3af'
+                    }
+                },
+                y: {
+                    grid: {
+                        color: 'rgba(255, 255, 255, 0.1)'
+                    },
+                    ticks: {
+                        color: '#9ca3af',
+                        callback: function(value) {
+                            return '$' + value.toFixed(2);
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    window.performanceChart = new Chart(ctx.getContext('2d'), config);
+}
+
+function refreshData() {
+    showToast('Odświeżanie danych...', 'info');
+    refreshDashboardData();
+}
+</script>
+{% endblock %}

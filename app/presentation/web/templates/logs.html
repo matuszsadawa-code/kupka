@@ -1,0 +1,554 @@
+{% extends "base.html" %}
+
+{% block title %}Logi Systemu - Grid Futures Trader{% endblock %}
+
+{% block breadcrumb_title %}Logi{% endblock %}
+{% block page_title %}Logi Systemu{% endblock %}
+{% block page_subtitle %}Monitoruj wydarzenia i błędy systemu{% endblock %}
+
+{% block head %}
+<style>
+.logs-filters {
+    background: var(--bg-glass);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-glass);
+    padding: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--space-3);
+    align-items: end;
+}
+
+@media (max-width: 768px) {
+    .filter-grid {
+        grid-template-columns: 1fr;
+        gap: var(--space-2);
+    }
+    
+    .logs-filters {
+        padding: var(--space-3);
+        margin-bottom: var(--space-3);
+    }
+}
+
+.logs-container {
+    background: var(--bg-glass);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-glass);
+    height: calc(100vh - 350px);
+    min-height: 400px;
+    max-height: 800px;
+    display: flex;
+    flex-direction: column;
+}
+
+@media (max-width: 768px) {
+    .logs-container {
+        height: calc(100vh - 280px);
+        min-height: 300px;
+    }
+}
+
+.logs-header {
+    padding: var(--space-4) var(--space-6);
+    border-bottom: 1px solid var(--border-glass);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+    .logs-header {
+        padding: var(--space-3) var(--space-4);
+        flex-direction: column;
+        gap: var(--space-2);
+        align-items: flex-start;
+    }
+}
+
+.logs-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--space-4);
+}
+
+.log-entry {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    margin-bottom: var(--space-2);
+    transition: all var(--transition-fast);
+}
+
+.log-entry:hover {
+    background: rgba(0, 212, 170, 0.05);
+}
+
+.log-timestamp {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    min-width: 150px;
+    flex-shrink: 0;
+}
+
+.log-level {
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.625rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    min-width: 60px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.log-level.info {
+    background: rgba(59, 130, 246, 0.2);
+    color: #60a5fa;
+}
+
+.log-level.warning {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fbbf24;
+}
+
+.log-level.error {
+    background: rgba(239, 68, 68, 0.2);
+    color: #f87171;
+}
+
+.log-level.success {
+    background: rgba(34, 197, 94, 0.2);
+    color: #4ade80;
+}
+
+.log-level.debug {
+    background: rgba(156, 163, 175, 0.2);
+    color: #9ca3af;
+}
+
+.log-message {
+    flex: 1;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.log-details {
+    background: var(--bg-darker);
+    border-radius: var(--radius-sm);
+    padding: var(--space-2);
+    margin-top: var(--space-2);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.log-strategy {
+    background: rgba(0, 212, 170, 0.1);
+    color: var(--primary-turquoise);
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.625rem;
+    font-weight: 500;
+    margin-left: var(--space-2);
+}
+
+.controls-section {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+    .controls-section {
+        width: 100%;
+        justify-content: space-between;
+    }
+    
+    .controls-section .search-input {
+        order: -1;
+        width: 100%;
+        margin-bottom: var(--space-2);
+    }
+}
+
+.auto-scroll-toggle {
+    background: var(--bg-glass);
+    border: 1px solid var(--border-glass);
+    color: var(--text-secondary);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.auto-scroll-toggle.active {
+    background: var(--primary-turquoise);
+    color: var(--text-primary);
+    border-color: var(--primary-turquoise);
+}
+
+.refresh-btn {
+    background: var(--primary-turquoise);
+    color: var(--text-primary);
+    border: none;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.refresh-btn:hover {
+    background: var(--primary-turquoise-light);
+}
+
+.clear-btn {
+    background: var(--danger);
+    color: white;
+    border: none;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.clear-btn:hover {
+    background: #dc2626;
+}
+
+.search-input {
+    background: var(--bg-darker);
+    border: 1px solid var(--border-glass);
+    color: var(--text-primary);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+    min-width: 200px;
+}
+
+.main-content-wrapper {
+    padding: var(--space-6);
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+@media (max-width: 768px) {
+    .main-content-wrapper {
+        padding: var(--space-4);
+    }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="main-content-wrapper" x-data="logsPage()">
+    <!-- Filters -->
+    <div class="logs-filters">
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="text-lg font-semibold text-white">Filtry i Kontrola</h3>
+            <div class="controls-section">
+                <input 
+                    type="text" 
+                    x-model="searchQuery" 
+                    @input="filterLogs()" 
+                    placeholder="Szukaj w logach..." 
+                    class="search-input"
+                >
+                <button @click="toggleAutoScroll()" class="auto-scroll-toggle" :class="{ 'active': autoScroll }">
+                    <i class="fas fa-arrow-down mr-1"></i>
+                    Auto-scroll
+                </button>
+                <button @click="refreshLogs()" class="refresh-btn">
+                    <i class="fas fa-sync-alt mr-1"></i>
+                    Odśwież
+                </button>
+                <button @click="clearLogs()" class="clear-btn">
+                    <i class="fas fa-trash mr-1"></i>
+                    Wyczyść
+                </button>
+            </div>
+        </div>
+        
+        <div class="filter-grid">
+            <div class="form-group">
+                <label class="form-label">Strategia</label>
+                <select x-model="filters.strategy_id" @change="loadLogs()" class="select-input">
+                    <option value="">Wszystkie strategie</option>
+                    <template x-for="strategy in strategies" :key="strategy.id">
+                        <option :value="strategy.id" x-text="strategy.name"></option>
+                    </template>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Poziom</label>
+                <select x-model="filters.level" @change="loadLogs()" class="select-input">
+                    <option value="">Wszystkie poziomy</option>
+                    <option value="debug">Debug</option>
+                    <option value="info">Info</option>
+                    <option value="warning">Warning</option>
+                    <option value="error">Error</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Typ wydarzenia</label>
+                <select x-model="filters.event_type" @change="loadLogs()" class="select-input">
+                    <option value="">Wszystkie typy</option>
+                    <option value="order_created">Zlecenie utworzone</option>
+                    <option value="order_filled">Zlecenie wykonane</option>
+                    <option value="order_cancelled">Zlecenie anulowane</option>
+                    <option value="strategy_started">Strategia uruchomiona</option>
+                    <option value="strategy_stopped">Strategia zatrzymana</option>
+                    <option value="error">Błąd</option>
+                    <option value="system">System</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Limit</label>
+                <select x-model="filters.limit" @change="loadLogs()" class="select-input">
+                    <option value="100">100</option>
+                    <option value="200">200</option>
+                    <option value="500">500</option>
+                    <option value="1000">1000</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading State -->
+    <div x-show="loading" class="text-center py-8">
+        <div class="spinner"></div>
+        <p class="mt-4 text-gray-400">Ładowanie logów...</p>
+    </div>
+
+    <!-- Logs Container -->
+    <div x-show="!loading" class="logs-container">
+        <div class="logs-header">
+            <h3 class="card-title">
+                <i class="fas fa-file-alt text-primary-turquoise"></i>
+                Wydarzenia Systemu
+            </h3>
+            <div class="text-sm text-gray-400">
+                Wyświetlane: <span x-text="filteredLogs.length"></span> / <span x-text="allLogs.length"></span> logów
+            </div>
+        </div>
+        
+        <div class="logs-content" id="logs-content">
+            <template x-for="log in filteredLogs" :key="log.id || Math.random()">
+                <div class="log-entry">
+                    <div class="log-timestamp" x-text="formatDateTime(log.timestamp)"></div>
+                    <div class="log-level" :class="log.level" x-text="log.level || 'info'"></div>
+                    <div class="log-message">
+                        <span x-text="log.message"></span>
+                        <span x-show="log.strategy_name" class="log-strategy" x-text="log.strategy_name"></span>
+                        <div x-show="log.details && Object.keys(log.details).length > 0" class="log-details" x-text="JSON.stringify(log.details, null, 2)"></div>
+                    </div>
+                </div>
+            </template>
+            
+            <!-- Empty State -->
+            <div x-show="filteredLogs.length === 0" class="text-center py-12">
+                <i class="fas fa-file-alt text-6xl text-gray-600 mb-4"></i>
+                <h3 class="text-xl font-semibold text-gray-400 mb-2">Brak logów</h3>
+                <p class="text-gray-500">Nie znaleziono logów dla wybranych filtrów.</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function logsPage() {
+    return {
+        allLogs: [],
+        filteredLogs: [],
+        strategies: [],
+        loading: true,
+        autoScroll: true,
+        searchQuery: '',
+        websocket: null,
+        
+        filters: {
+            strategy_id: '',
+            level: '',
+            event_type: '',
+            limit: 200
+        },
+
+        async init() {
+            await this.loadStrategies();
+            await this.loadLogs();
+            this.initWebSocket();
+            
+            // Auto-refresh every 30 seconds
+            setInterval(() => {
+                if (!this.websocket || this.websocket.readyState !== WebSocket.OPEN) {
+                    this.loadLogs();
+                }
+            }, 30000);
+        },
+
+        async loadStrategies() {
+            try {
+                const response = await fetch('/api/v1/strategies');
+                if (response.ok) {
+                    this.strategies = await response.json();
+                }
+            } catch (error) {
+                console.error('Error loading strategies:', error);
+            }
+        },
+
+        async loadLogs() {
+            this.loading = true;
+            try {
+                const params = new URLSearchParams();
+                
+                Object.entries(this.filters).forEach(([key, value]) => {
+                    if (value) {
+                        params.append(key, value);
+                    }
+                });
+
+                const response = await fetch(`/api/v1/stats/events?${params}`);
+                if (response.ok) {
+                    const logs = await response.json();
+                    this.allLogs = logs || [];
+                    this.filterLogs();
+                } else {
+                    throw new Error('Failed to load logs');
+                }
+            } catch (error) {
+                console.error('Error loading logs:', error);
+                showToast('Błąd ładowania logów', 'error');
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        filterLogs() {
+            if (!this.searchQuery.trim()) {
+                this.filteredLogs = [...this.allLogs];
+            } else {
+                const query = this.searchQuery.toLowerCase();
+                this.filteredLogs = this.allLogs.filter(log => 
+                    log.message?.toLowerCase().includes(query) ||
+                    log.strategy_name?.toLowerCase().includes(query) ||
+                    log.event_type?.toLowerCase().includes(query)
+                );
+            }
+            
+            if (this.autoScroll) {
+                this.$nextTick(() => this.scrollToBottom());
+            }
+        },
+
+        initWebSocket() {
+            try {
+                this.websocket = new WebSocket(`ws://${location.host}/ws/stream`);
+                
+                this.websocket.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        if (data.type === 'log_event' || data.type === 'strategy_event') {
+                            this.addNewLog(data.event || data);
+                        }
+                    } catch (error) {
+                        console.error('Error parsing WebSocket message:', error);
+                    }
+                };
+                
+                this.websocket.onclose = () => {
+                    console.log('WebSocket connection closed, attempting to reconnect...');
+                    setTimeout(() => this.initWebSocket(), 5000);
+                };
+                
+                this.websocket.onerror = (error) => {
+                    console.error('WebSocket error:', error);
+                };
+            } catch (error) {
+                console.error('Error initializing WebSocket:', error);
+            }
+        },
+
+        addNewLog(logEntry) {
+            // Add timestamp if not present
+            if (!logEntry.timestamp) {
+                logEntry.timestamp = new Date().toISOString();
+            }
+            
+            // Check if log matches current filters
+            if (this.matchesFilters(logEntry)) {
+                this.allLogs.unshift(logEntry);
+                
+                // Limit the number of logs in memory
+                if (this.allLogs.length > this.filters.limit * 2) {
+                    this.allLogs = this.allLogs.slice(0, this.filters.limit);
+                }
+                
+                this.filterLogs();
+            }
+        },
+
+        matchesFilters(log) {
+            if (this.filters.strategy_id && log.strategy_id != this.filters.strategy_id) {
+                return false;
+            }
+            if (this.filters.level && log.level !== this.filters.level) {
+                return false;
+            }
+            if (this.filters.event_type && log.event_type !== this.filters.event_type) {
+                return false;
+            }
+            return true;
+        },
+
+        refreshLogs() {
+            this.loadLogs();
+            showToast('Logi odświeżone', 'success');
+        },
+
+        clearLogs() {
+            if (confirm('Czy na pewno chcesz wyczyścić wszystkie logi z pamięci?')) {
+                this.allLogs = [];
+                this.filteredLogs = [];
+                showToast('Logi wyczyszczone', 'info');
+            }
+        },
+
+        toggleAutoScroll() {
+            this.autoScroll = !this.autoScroll;
+            if (this.autoScroll) {
+                this.scrollToBottom();
+            }
+        },
+
+        scrollToBottom() {
+            const container = document.getElementById('logs-content');
+            if (container) {
+                container.scrollTop = container.scrollHeight;
+            }
+        },
+
+        formatDateTime(timestamp) {
+            if (!timestamp) return new Date().toLocaleString('pl-PL');
+            return new Date(timestamp).toLocaleString('pl-PL');
+        }
+    };
+}
+</script>
+{% endblock %}

@@ -1,0 +1,15 @@
+{
+  "name": "grid-futures-trader",
+  "version": "0.1.0",
+  "description": "Automated Grid Trading Application for BingX Futures",
+  "scripts": {
+    "build-css": "tailwindcss -i ./app/presentation/web/static/css/input.css -o ./app/presentation/web/static/css/output.css --watch",
+    "build-css-prod": "tailwindcss -i ./app/presentation/web/static/css/input.css -o ./app/presentation/web/static/css/output.css --minify"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.18.2",
+    "@tailwindcss/forms": "^0.5.7",
+    "@tailwindcss/typography": "^0.5.10",
+    "tailwindcss": "^3.4.0"
+  }
+}

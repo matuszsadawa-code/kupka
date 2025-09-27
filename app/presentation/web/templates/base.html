@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Grid Futures Trader{% endblock %}</title>
+    
+    <!-- CSS -->
+    <link rel="stylesheet" href="/static/css/main.css">
+    <link rel="stylesheet" href="/static/css/strategy-details.css">
+    
+    <!-- TradingView Charting Library -->
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    
+    <!-- Alpine.js will be loaded at the end of the page -->
+    
+    <!-- HTMX for dynamic interactions -->
+    <script defer src="https://unpkg.com/htmx.org@1.9.10"></script>
+    
+    <!-- Chart.js for statistics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Tailwind CSS (compiled) -->
+    <link rel="stylesheet" href="{{ url_for('static', path='css/output.css') }}">
+    
+    {% block head %}{% endblock %}
+</head>
+<body class="bg-dark-900 text-white font-sans">
+    <!-- Loading overlay -->
+    <div id="loading-overlay" class="loading-overlay hidden">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+            <p class="mt-4 text-neon-primary">Ładowanie...</p>
+        </div>
+    </div>
+
+    <!-- Main container -->
+    <!-- Pull to Refresh Indicator -->
+    <div class="pull-to-refresh-indicator" id="pull-to-refresh">
+        <div class="spinner"></div>
+        <span>Odświeżanie...</span>
+    </div>
+
+    <div class="flex h-screen overflow-hidden">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-neon-primary to-neon-secondary rounded-lg flex items-center justify-center">
+                        <i class="fas fa-chart-line text-dark-900 text-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="logo">Grid Trader</h1>
+                        <p class="text-xs text-gray-400">Futures Bot</p>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="nav-menu">
+                <div class="nav-item">
+                    <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.url.path == '/' %}active{% endif %}">
+                        <i class="nav-icon fas fa-tachometer-alt"></i>
+                        <span class="nav-text">Dashboard</span>
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a href="{{ url_for('strategy_creator') }}" class="nav-link {% if 'creator' in request.url.path %}active{% endif %}">
+                        <i class="nav-icon fas fa-plus-circle"></i>
+                        <span class="nav-text">Kreator</span>
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a href="{{ url_for('strategy_list') }}" class="nav-link {% if 'strategies' in request.url.path %}active{% endif %}">
+                        <i class="nav-icon fas fa-list"></i>
+                        <span class="nav-text">Strategie</span>
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a href="{{ url_for('statistics') }}" class="nav-link {% if 'stats' in request.url.path %}active{% endif %}">
+                        <i class="nav-icon fas fa-chart-bar"></i>
+                        <span class="nav-text">Statystyki</span>
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a href="{{ url_for('transactions') }}" class="nav-link {% if 'transactions' in request.url.path %}active{% endif %}">
+                        <i class="nav-icon fas fa-exchange-alt"></i>
+                        <span class="nav-text">Historia Transakcji</span>
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a href="{{ url_for('logs') }}" class="nav-link {% if 'logs' in request.url.path %}active{% endif %}">
+                        <i class="nav-icon fas fa-file-alt"></i>
+                        <span class="nav-text">Logi</span>
+                    </a>
+                </div>
+            </nav>
+
+            <!-- Sidebar footer with multi-module connection status - Desktop only -->
+            <div class="sidebar-footer desktop-only">
+                <div class="connection-status-multi" id="connection-status-multi">
+                    <div class="status-header">
+                        <span class="status-title">Status Modułów</span>
+                    </div>
+                    <div class="status-modules">
+                        <div class="status-module" id="status-bingx-api" title="BingX REST API">
+                            <i class="fas fa-exchange-alt status-icon"></i>
+                            <span class="status-dot unknown"></span>
+                            <span class="module-name">API</span>
+                        </div>
+                        <div class="status-module" id="status-bingx-ws" title="BingX WebSocket">
+                            <i class="fas fa-broadcast-tower status-icon"></i>
+                            <span class="status-dot unknown"></span>
+                            <span class="module-name">WS</span>
+                        </div>
+                        <div class="status-module" id="status-database" title="Baza Danych">
+                            <i class="fas fa-database status-icon"></i>
+                            <span class="status-dot unknown"></span>
+                            <span class="module-name">DB</span>
+                        </div>
+                        <div class="status-module" id="status-websocket" title="WebSocket Frontend">
+                            <i class="fas fa-wifi status-icon"></i>
+                            <span class="status-dot unknown"></span>
+                            <span class="module-name">Live</span>
+                        </div>
+                        <div class="status-module" id="status-monitoring" title="System Monitoring">
+                            <i class="fas fa-heartbeat status-icon"></i>
+                            <span class="status-dot unknown"></span>
+                            <span class="module-name">Mon</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main content area -->
+        <div class="flex-1 flex flex-col overflow-hidden">
+            <!-- Enhanced Top Bar -->
+            <header class="topbar">
+                <!-- HTMX Progress Bar -->
+                <div class="htmx-progress-bar" id="htmx-progress">
+                    <div class="htmx-progress-fill"></div>
+                </div>
+                
+                <div class="topbar-container">
+                    <!-- Left Section - Navigation & Title -->
+                    <div class="topbar-left">
+                        <button class="mobile-menu-toggle mobile-only" id="mobile-menu-toggle">
+                            <div class="hamburger">
+                                <span></span>
+                                <span></span>
+                                <span></span>
+                            </div>
+                        </button>
+                        
+                        <div class="page-header">
+                            <div class="page-breadcrumb">
+                                <span class="breadcrumb-item">Grid Trader</span>
+                                <i class="fas fa-chevron-right breadcrumb-separator"></i>
+                                <span class="breadcrumb-current">{% block breadcrumb_title %}Dashboard{% endblock %}</span>
+                            </div>
+                            <h1 class="page-title">{% block page_title %}{% endblock %}</h1>
+                            <p class="page-subtitle">{% block page_subtitle %}Przegląd aktywnych strategii{% endblock %}</p>
+                        </div>
+                    </div>
+
+                    <!-- Center Section - Balance Stats (Desktop) -->
+                    <div class="topbar-center desktop-only">
+                        <div class="quick-stats">
+                            <div class="stat-card">
+                                <div class="stat-icon">
+                                    <i class="fas fa-wallet"></i>
+                                </div>
+                                <div class="stat-content">
+                                    <span class="stat-label">Saldo USDT</span>
+                                    <span class="stat-value" id="balance-usdt-current">0.00</span>
+                                </div>
+                            </div>
+                            
+                            <div class="stat-card">
+                                <div class="stat-icon">
+                                    <i class="fas fa-chart-line"></i>
+                                </div>
+                                <div class="stat-content">
+                                    <span class="stat-label">Saldo USDT 7D</span>
+                                    <span class="stat-value" id="balance-usdt-7d">0.00</span>
+                                </div>
+                            </div>
+                            
+                            <div class="stat-card">
+                                <div class="stat-icon">
+                                    <i class="fas fa-chart-bar"></i>
+                                </div>
+                                <div class="stat-content">
+                                    <span class="stat-label">Saldo USDT 30D</span>
+                                    <span class="stat-value" id="balance-usdt-30d">0.00</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Section - Connection Status Only -->
+                    <div class="topbar-right">
+                        <!-- Connection Status Indicator -->
+                        <div class="connection-indicator" id="connection-indicator">
+                            <div class="status-dot online" id="status-dot"></div>
+                            <span class="status-text desktop-only" id="status-text">Online</span>
+                        </div>
+
+                        <!-- Refresh Button -->
+                        <button class="action-btn refresh-btn" title="Odśwież dane" onclick="refreshData()">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Mobile Navigation Overlay -->
+        <div class="mobile-nav-overlay mobile-only" id="mobile-nav-overlay"></div>
+        
+        <!-- Swipe Indicators -->
+        <div class="swipe-indicator left mobile-only"></div>
+        <div class="swipe-indicator right mobile-only"></div>
+
+            <!-- Main content -->
+            <main class="main-content">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+
+    <!-- Modals and overlays -->
+    {% block modals %}{% endblock %}
+
+    <!-- Toast notifications -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- Alpine.js for reactive components (load before other scripts) -->
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    
+    <!-- JavaScript -->
+    <script src="/static/js/utils.js"></script>
+    <script src="/static/js/components.js"></script>
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/htmx-integration.js"></script>
+    <script src="/static/js/mobile-optimization.js"></script>
+    <script src="/static/js/main.js"></script>
+    <script src="/static/js/websocket.js"></script>
+    {% block scripts %}{% endblock %}
+
+    <!-- WebSocket connection -->
+    <script>
+        // Initialize WebSocket connection for real-time updates
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeWebSocket();
+            loadInitialData();
+        });
+    </script>
+</body>
+</html>

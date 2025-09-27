@@ -1,0 +1,887 @@
+{% extends "base.html" %}
+
+{% block title %}Lista Strategii - Grid Futures Trader{% endblock %}
+{% block page_title %}Lista Strategii{% endblock %}
+{% block page_subtitle %}Zarządzaj swoimi strategiami grid trading{% endblock %}
+
+{% block content %}
+<div class="main-content-wrapper strategy-list-container" x-data="strategyList()">
+    <!-- Filters and Actions Bar -->
+    <div class="dashboard-card mb-6">
+        <div class="card-content">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <!-- Filters -->
+                <div class="flex flex-wrap items-center gap-4">
+                    <div class="filter-group">
+                        <label class="filter-label">Status:</label>
+                        <select x-model="filters.status" @change="applyFilters()" class="select-input">
+                            <option value="all">Wszystkie</option>
+                            <option value="active">Aktywne</option>
+                            <option value="paused">Wstrzymane</option>
+                            <option value="stopped">Zatrzymane</option>
+                            <option value="draft">Szkice</option>
+                        </select>
+                    </div>
+                    
+                    <div class="filter-group">
+                        <label class="filter-label">Symbol:</label>
+                        <select x-model="filters.symbol" @change="applyFilters()" class="select-input">
+                            <option value="all">Wszystkie</option>
+                            <option value="BTC_USDT">BTC/USDT</option>
+                            <option value="ETH_USDT">ETH/USDT</option>
+                            <option value="BNB_USDT">BNB/USDT</option>
+                            <option value="SOL_USDT">SOL/USDT</option>
+                        </select>
+                    </div>
+                    
+                    <div class="filter-group">
+                        <label class="filter-label">Sortuj:</label>
+                        <select x-model="sortBy" @change="applyFilters()" class="select-input">
+                            <option value="created_at">Data utworzenia</option>
+                            <option value="capital_usdt">Kapitał</option>
+                            <option value="name">Nazwa</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="flex items-center gap-3">
+                    <button @click="refreshStrategies()" class="btn btn-outline btn-sm">
+                        <i class="fas fa-sync-alt" :class="{'fa-spin': loading}"></i>
+                        Odśwież
+                    </button>
+                    
+                    <button @click="bulkAction('pause')" class="btn btn-secondary btn-sm" 
+                            x-show="selectedStrategies.length > 0">
+                        <i class="fas fa-pause"></i>
+                        Wstrzymaj (<span x-text="selectedStrategies.length"></span>)
+                    </button>
+                    
+                    <a href="{{ url_for('strategy_creator') }}" class="btn btn-primary btn-sm">
+                        <i class="fas fa-plus"></i>
+                        Nowa Strategia
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Strategies Grid -->
+    <div class="strategies-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6" x-show="!loading && strategies.length > 0">
+        <template x-for="strategy in paginatedStrategies" :key="strategy.id">
+            <div class="strategy-card-compact" :class="getStrategyCardClass(strategy)">
+                <!-- Compact Card Header -->
+                <div class="strategy-header-compact">
+                    <div class="strategy-info">
+                        <input type="checkbox" :value="strategy.id" x-model="selectedStrategies" class="strategy-checkbox">
+                        <div class="strategy-main">
+                            <div class="strategy-title-row">
+                                <h3 class="strategy-name" x-text="strategy.name"></h3>
+                                <div class="status-badge-compact" :class="getStatusClass(strategy.status)">
+                                    <i :class="getStatusIcon(strategy.status)"></i>
+                                    <span x-text="getStatusText(strategy.status)"></span>
+                                </div>
+                            </div>
+                            <div class="strategy-meta">
+                                <span class="strategy-symbol" x-text="strategy.symbol.replace('_', '/')"></span>
+                                <span class="strategy-leverage" x-show="strategy.leverage > 1" x-text="strategy.leverage + 'x'"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="strategy-actions-compact">
+                        <div class="relative" x-data="{ open: false }">
+                            <button @click="open = !open" class="action-btn-compact">
+                                <i class="fas fa-ellipsis-v"></i>
+                            </button>
+                            <div x-show="open" @click.away="open = false" class="dropdown-menu-compact">
+                                <button @click="viewStrategy(strategy.id)" class="dropdown-item">
+                                    <i class="fas fa-eye"></i>
+                                    <span>Szczegóły</span>
+                                </button>
+                                <button @click="toggleStrategy(strategy)" class="dropdown-item">
+                                    <i :class="strategy.status === 'active' ? 'fas fa-pause' : 'fas fa-play'"></i>
+                                    <span x-text="strategy.status === 'active' ? 'Wstrzymaj' : 'Uruchom'"></span>
+                                </button>
+                                <button @click="editStrategy(strategy.id)" class="dropdown-item">
+                                    <i class="fas fa-edit"></i>
+                                    <span>Edytuj</span>
+                                </button>
+                                <button @click="cloneStrategy(strategy.id)" class="dropdown-item">
+                                    <i class="fas fa-copy"></i>
+                                    <span>Klonuj</span>
+                                </button>
+                                <div class="dropdown-divider"></div>
+                                <button @click="deleteStrategy(strategy.id)" class="dropdown-item danger">
+                                    <i class="fas fa-trash"></i>
+                                    <span>Usuń</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Strategy Content -->
+                <div class="strategy-content">
+                    <!-- Key Parameters Row -->
+                    <div class="key-params-row">
+                        <div class="param-group">
+                            <div class="param-icon-container">
+                                <i class="fas fa-wallet"></i>
+                            </div>
+                            <div class="param-info">
+                                <span class="param-label">Kapitał</span>
+                                <span class="param-value" x-text="formatCurrency(strategy.capital_usdt)"></span>
+                            </div>
+                        </div>
+                        <div class="param-group">
+                            <div class="param-icon-container">
+                                <i class="fas fa-mountain"></i>
+                            </div>
+                            <div class="param-info">
+                                <span class="param-label">Szczyt</span>
+                                <span class="param-value" x-text="formatCurrency(strategy.peak_price)"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Secondary Parameters Row -->
+                    <div class="secondary-params-row">
+                        <div class="param-group">
+                            <div class="param-icon-container secondary">
+                                <i class="fas fa-arrows-alt-h"></i>
+                            </div>
+                            <div class="param-info">
+                                <span class="param-label">Odstęp</span>
+                                <span class="param-value" x-text="strategy.step_pct + '%'"></span>
+                            </div>
+                        </div>
+                        <div class="param-group">
+                            <div class="param-icon-container secondary">
+                                <i class="fas fa-bullseye"></i>
+                            </div>
+                            <div class="param-info">
+                                <span class="param-label">Take Profit</span>
+                                <span class="param-value" x-text="strategy.tp_pct + '%'"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Performance Summary -->
+                    <div class="performance-summary">
+                        <div class="performance-primary">
+                            <div class="pnl-total">
+                                <span class="pnl-label">PnL Całkowity</span>
+                                <span class="pnl-value" :class="getPnLClass(getStrategyProfit(strategy, 'total'))" x-text="formatCurrency(getStrategyProfit(strategy, 'total'))"></span>
+                            </div>
+                            <div class="pnl-daily">
+                                <span class="pnl-label">PnL 24h</span>
+                                <span class="pnl-value" :class="getPnLClass(getStrategyProfit(strategy, '24h'))" x-text="formatCurrency(getStrategyProfit(strategy, '24h'))"></span>
+                            </div>
+                        </div>
+                        <div class="performance-secondary">
+                            <div class="metric-item">
+                                <span class="metric-label">ROI</span>
+                                <span class="metric-value" :class="getROIBadgeClass(strategy.stats?.roi)" x-text="formatPercent(strategy.stats?.roi || 0)"></span>
+                            </div>
+                            <div class="metric-item">
+                                <span class="metric-label">Cykle</span>
+                                <span class="metric-value neutral" x-text="getStrategyCycles(strategy)"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Compact Footer -->
+                <div class="strategy-footer-compact">
+                    <div class="footer-info-compact">
+                        <div class="info-row">
+                            <span class="info-label">
+                                <i class="fas fa-calendar-plus"></i>
+                                Utworzono: <time x-text="formatDate(strategy.created_at)"></time>
+                            </span>
+                        </div>
+                        <div class="info-row" x-show="strategy.status === 'active'">
+                            <span class="info-label">
+                                <i class="fas fa-heartbeat"></i>
+                                Zlecenia: <span x-text="getTotalActiveOrders(strategy)"></span>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="footer-actions-compact">
+                        <button class="btn-view-details" @click="viewStrategy(strategy.id)" title="Zobacz szczegóły">
+                            <i class="fas fa-eye"></i>
+                            <span>Szczegóły</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Empty State -->
+    <div class="empty-state" x-show="!loading && strategies.length === 0">
+        <div class="empty-icon">
+            <i class="fas fa-chart-line"></i>
+        </div>
+        <h3 class="empty-title">Brak strategii</h3>
+        <p class="empty-description">Nie masz jeszcze żadnych strategii. Utwórz swoją pierwszą strategię grid trading.</p>
+        <a href="{{ url_for('strategy_creator') }}" class="btn btn-primary">
+            <i class="fas fa-plus"></i>
+            Utwórz Pierwszą Strategię
+        </a>
+    </div>
+
+    <!-- Loading State -->
+    <div class="loading-state" x-show="loading">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+        </div>
+        <p class="loading-text">Ładowanie strategii...</p>
+    </div>
+
+    <!-- Pagination -->
+    <div class="pagination-container" x-show="totalPages > 1">
+        <div class="pagination">
+            <button @click="goToPage(currentPage - 1)" :disabled="currentPage === 1" class="pagination-btn">
+                <i class="fas fa-chevron-left"></i>
+            </button>
+            
+            <template x-for="page in visiblePages" :key="page">
+                <button 
+                    @click="goToPage(page)" 
+                    :class="page === currentPage ? 'pagination-btn active' : 'pagination-btn'"
+                    x-text="page">
+                </button>
+            </template>
+            
+            <button @click="goToPage(currentPage + 1)" :disabled="currentPage === totalPages" class="pagination-btn">
+                <i class="fas fa-chevron-right"></i>
+            </button>
+        </div>
+        
+        <div class="pagination-info">
+            <span x-text="'Strona ' + currentPage + ' z ' + totalPages"></span>
+            <span x-text="'(' + strategies.length + ' strategii)'"></span>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('alpine:init', () => {
+    Alpine.data('strategyList', () => ({
+        strategies: [],
+        loading: true,
+        error: null,
+        filters: {
+            status: 'all',
+            symbol: 'all',
+            search: ''
+        },
+        pagination: {
+            page: 1,
+            limit: 12,
+            total: 0
+        },
+        sortBy: 'created_at',
+        sortOrder: 'desc',
+        selectedStrategies: [],
+        showQuickStats: {},
+        showGridLevels: false,
+
+        async init() {
+            await this.loadStrategies();
+            this.setupWebSocket();
+            // Odświeżaj co 30 sekund
+            setInterval(() => this.loadStrategies(), 30000);
+        },
+
+        async loadStrategies() {
+            try {
+                this.loading = true;
+                this.error = null;
+                
+                const params = new URLSearchParams();
+                
+                // Dodaj parametry tylko jeśli nie są domyślne
+                if (this.filters.status !== 'all') {
+                    params.append('status', this.filters.status);
+                }
+                if (this.filters.symbol !== 'all') {
+                    params.append('symbol', this.filters.symbol);
+                }
+                params.append('limit', this.pagination.limit);
+                params.append('offset', (this.pagination.page - 1) * this.pagination.limit);
+
+                const url = `/api/v1/strategies${params.toString() ? '?' + params.toString() : ''}`;
+                const response = await fetch(url);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const data = await response.json();
+                
+                // API zwraca bezpośrednio tablicę strategii
+                if (Array.isArray(data)) {
+                    this.strategies = data.map(strategy => ({
+                        ...strategy,
+                        // Dodaj brakujące właściwości stats jeśli nie istnieją
+                        stats: strategy.stats || {
+                            profit_total: 0,
+                            profit_24h: 0,
+                            cycles_completed: 0,
+                            active_orders: 0,
+                            roi: 0
+                        }
+                    }));
+                    this.pagination.total = data.length;
+                } else {
+                    console.warn('Unexpected API response format:', data);
+                    this.strategies = [];
+                    this.pagination.total = 0;
+                }
+                
+                console.log('Loaded strategies:', this.strategies);
+            } catch (error) {
+                console.error('Error loading strategies:', error);
+                this.error = `Błąd ładowania strategii: ${error.message}`;
+                this.strategies = [];
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        setupWebSocket() {
+            try {
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const wsUrl = `${protocol}//${window.location.host}/ws/stream`;
+                
+                const ws = new WebSocket(wsUrl);
+                
+                ws.onopen = () => {
+                    console.log('WebSocket connected');
+                };
+                
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        if (data.type === 'strategy_update') {
+                            this.updateStrategy(data.strategy);
+                        }
+                    } catch (error) {
+                        console.error('Error parsing WebSocket message:', error);
+                    }
+                };
+                
+                ws.onerror = (error) => {
+                    console.error('WebSocket error:', error);
+                };
+                
+                ws.onclose = () => {
+                    console.log('WebSocket disconnected, attempting to reconnect...');
+                    setTimeout(() => this.setupWebSocket(), 5000);
+                };
+            } catch (error) {
+                console.error('Error setting up WebSocket:', error);
+            }
+        },
+
+        updateStrategy(updatedStrategy) {
+            const index = this.strategies.findIndex(s => s.id === updatedStrategy.id);
+            if (index !== -1) {
+                this.strategies[index] = updatedStrategy;
+            }
+        },
+
+        get uniqueSymbols() {
+            return [...new Set(this.strategies.map(s => s.symbol))];
+        },
+
+        formatCurrency(value) {
+            if (value === null || value === undefined) return '$0.00';
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: 'USD',
+                minimumFractionDigits: 2
+            }).format(value);
+        },
+
+        formatDate(dateString) {
+            if (!dateString) return 'Nie ustawiono';
+            try {
+                const date = new Date(dateString);
+                return date.toLocaleDateString('pl-PL', {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            } catch (error) {
+                return 'Nieprawidłowa data';
+            }
+        },
+
+        getStatusColor(status) {
+            const colors = {
+                'active': 'text-green-400',
+                'paused': 'text-yellow-400',
+                'stopped': 'text-red-400',
+                'draft': 'text-gray-400'
+            };
+            return colors[status] || 'text-gray-400';
+        },
+
+        getStatusText(status) {
+            const texts = {
+                'active': 'Aktywna',
+                'paused': 'Wstrzymana',
+                'stopped': 'Zatrzymana',
+                'draft': 'Szkic'
+            };
+            return texts[status] || status;
+        },
+
+        async toggleStrategy(strategy) {
+            try {
+                const action = strategy.status === 'active' ? 'pause' : 'activate';
+                const response = await fetch(`/api/v1/strategies/${strategy.id}/${action}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                await this.loadStrategies();
+            } catch (error) {
+                console.error('Error toggling strategy:', error);
+                alert(`Błąd zmiany statusu strategii: ${error.message}`);
+            }
+        },
+
+        async deleteStrategy(strategyId) {
+            const strategy = this.strategies.find(s => s.id === strategyId);
+            if (!strategy) return;
+
+            if (!confirm(`Czy na pewno chcesz usunąć strategię "${strategy.name}"?`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/v1/strategies/${strategyId}`, {
+                    method: 'DELETE'
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                await this.loadStrategies();
+            } catch (error) {
+                console.error('Error deleting strategy:', error);
+                alert(`Błąd usuwania strategii: ${error.message}`);
+            }
+        },
+
+        // Pomocnicze funkcje dla dostępu do zagnieżdżonych właściwości
+        getStrategyProfit(strategy, type = 'total') {
+            if (!strategy.stats) return 0;
+            return type === 'total' ? strategy.stats.profit_total : strategy.stats.profit_24h;
+        },
+
+        getStrategyCycles(strategy) {
+            return strategy.stats ? strategy.stats.cycles_completed : 0;
+        },
+
+        getActiveOrders(strategy) {
+            return strategy.stats ? strategy.stats.active_orders : 0;
+        },
+
+        // Dodatkowe funkcje pomocnicze
+        formatPercent(value) {
+            if (value === null || value === undefined) return '0.00%';
+            return (value * 100).toFixed(2) + '%';
+        },
+
+        getPnLClass(value) {
+            if (!value || value === 0) return 'text-gray-400';
+            return value > 0 ? 'text-green-400' : 'text-red-400';
+        },
+
+        getStrategyCardClass(strategy) {
+            const baseClass = 'strategy-card';
+            const statusClasses = {
+                'active': 'border-green-500/30',
+                'paused': 'border-yellow-500/30',
+                'stopped': 'border-red-500/30',
+                'draft': 'border-gray-500/30'
+            };
+            return `${baseClass} ${statusClasses[strategy.status] || ''}`;
+        },
+
+        getStatusClass(status) {
+            const classes = {
+                'active': 'text-green-400 bg-green-400/10',
+                'paused': 'text-yellow-400 bg-yellow-400/10',
+                'stopped': 'text-red-400 bg-red-400/10',
+                'draft': 'text-gray-400 bg-gray-400/10'
+            };
+            return classes[status] || 'text-gray-400 bg-gray-400/10';
+        },
+
+        formatRelativeTime(dateString) {
+            if (!dateString) return '';
+            try {
+                const date = new Date(dateString);
+                const now = new Date();
+                const diffMs = now - date;
+                const diffMins = Math.floor(diffMs / 60000);
+                
+                if (diffMins < 1) return 'przed chwilą';
+                if (diffMins < 60) return `${diffMins} min temu`;
+                
+                const diffHours = Math.floor(diffMins / 60);
+                if (diffHours < 24) return `${diffHours}h temu`;
+                
+                const diffDays = Math.floor(diffHours / 24);
+                return `${diffDays} dni temu`;
+            } catch (error) {
+                return '';
+            }
+        },
+
+        // Funkcje nawigacji i akcji
+        viewStrategy(strategyId) {
+            window.location.href = `/strategies/${strategyId}`;
+        },
+
+        editStrategy(strategyId) {
+            window.location.href = `/strategies/${strategyId}/edit`;
+        },
+
+        async cloneStrategy(strategyId) {
+            try {
+                const response = await fetch(`/api/v1/strategies/${strategyId}/clone`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                await this.loadStrategies();
+            } catch (error) {
+                console.error('Error cloning strategy:', error);
+                alert(`Błąd klonowania strategii: ${error.message}`);
+            }
+        },
+
+        async exportStrategy(strategyId) {
+            try {
+                const response = await fetch(`/api/v1/strategies/${strategyId}/export`);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `strategy_${strategyId}.json`;
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                document.body.removeChild(a);
+            } catch (error) {
+                console.error('Error exporting strategy:', error);
+                alert(`Błąd eksportu strategii: ${error.message}`);
+            }
+        },
+
+        // Funkcje filtrowania i paginacji
+        applyFilters() {
+            this.pagination.page = 1;
+            // Filtry są automatycznie stosowane przez computed property filteredStrategies
+        },
+
+        refreshStrategies() {
+            this.loadStrategies();
+        },
+
+        async bulkAction(action) {
+            if (this.selectedStrategies.length === 0) return;
+
+            try {
+                const response = await fetch(`/api/v1/strategies/bulk/${action}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        strategy_ids: this.selectedStrategies
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                this.selectedStrategies = [];
+                await this.loadStrategies();
+            } catch (error) {
+                console.error('Error performing bulk action:', error);
+                alert(`Błąd wykonywania akcji grupowej: ${error.message}`);
+            }
+        },
+
+        // Computed properties
+        get filteredStrategies() {
+            let filtered = [...this.strategies];
+            
+            // Filtruj po statusie
+            if (this.filters.status !== 'all') {
+                filtered = filtered.filter(strategy => strategy.status === this.filters.status);
+            }
+            
+            // Filtruj po symbolu
+            if (this.filters.symbol !== 'all') {
+                filtered = filtered.filter(strategy => strategy.symbol === this.filters.symbol);
+            }
+            
+            // Filtruj po wyszukiwanej frazie
+            if (this.filters.search) {
+                const searchTerm = this.filters.search.toLowerCase();
+                filtered = filtered.filter(strategy => 
+                    strategy.name.toLowerCase().includes(searchTerm) ||
+                    strategy.symbol.toLowerCase().includes(searchTerm)
+                );
+            }
+            
+            // Sortowanie
+            filtered.sort((a, b) => {
+                let aValue = a[this.sortBy];
+                let bValue = b[this.sortBy];
+                
+                // Obsługa zagnieżdżonych właściwości (np. stats.profit_total)
+                if (this.sortBy.includes('.')) {
+                    const keys = this.sortBy.split('.');
+                    aValue = keys.reduce((obj, key) => obj?.[key], a);
+                    bValue = keys.reduce((obj, key) => obj?.[key], b);
+                }
+                
+                if (aValue === null || aValue === undefined) aValue = 0;
+                if (bValue === null || bValue === undefined) bValue = 0;
+                
+                if (this.sortOrder === 'asc') {
+                    return aValue > bValue ? 1 : -1;
+                } else {
+                    return aValue < bValue ? 1 : -1;
+                }
+            });
+            
+            return filtered;
+        },
+
+        get paginatedStrategies() {
+            const start = (this.currentPage - 1) * this.itemsPerPage;
+            const end = start + this.itemsPerPage;
+            return this.filteredStrategies.slice(start, end);
+        },
+
+        // Właściwości paginacji
+        get currentPage() {
+            return this.pagination.page;
+        },
+
+        get itemsPerPage() {
+            return this.pagination.limit;
+        },
+
+        get totalPages() {
+            return Math.ceil(this.filteredStrategies.length / this.itemsPerPage);
+        },
+
+        get visiblePages() {
+            const total = this.totalPages;
+            const current = this.currentPage;
+            const delta = 2;
+            
+            let start = Math.max(1, current - delta);
+            let end = Math.min(total, current + delta);
+            
+            if (end - start < 2 * delta) {
+                if (start === 1) {
+                    end = Math.min(total, start + 2 * delta);
+                } else {
+                    start = Math.max(1, end - 2 * delta);
+                }
+            }
+            
+            const pages = [];
+            for (let i = start; i <= end; i++) {
+                pages.push(i);
+            }
+            return pages;
+        },
+
+        goToPage(page) {
+            if (page >= 1 && page <= this.totalPages) {
+                this.pagination.page = page;
+            }
+        },
+
+        // Dodatkowe funkcje dla ikon statusu
+        getStatusIcon(status) {
+            const icons = {
+                'active': 'fas fa-play-circle',
+                'paused': 'fas fa-pause-circle',
+                'stopped': 'fas fa-stop-circle',
+                'draft': 'fas fa-edit'
+            };
+            return icons[status] || 'fas fa-question-circle';
+        },
+
+        // Funkcje pomocnicze dla wyświetlania danych
+        getTotalActiveOrders(strategy) {
+            return strategy.stats?.active_orders || 0;
+        },
+
+        getActiveOrders(strategy, type) {
+            // Zwróć domyślne wartości dla buy/sell orders
+            return type === 'buy' ? Math.ceil((strategy.stats?.active_orders || 0) / 2) : Math.floor((strategy.stats?.active_orders || 0) / 2);
+        },
+
+        getBuyOrdersValue(strategy) {
+            return (strategy.capital_usdt || 0) * 0.5;
+        },
+
+        getSellOrdersValue(strategy) {
+            return (strategy.capital_usdt || 0) * 0.5;
+        },
+
+        getBuyProgressStyle(strategy) {
+            const progress = Math.min(100, ((strategy.stats?.active_orders || 0) / 20) * 100);
+            return `width: ${progress}%`;
+        },
+
+        getSellProgressStyle(strategy) {
+            const progress = Math.min(100, ((strategy.stats?.active_orders || 0) / 20) * 100);
+            return `width: ${progress}%`;
+        },
+
+        getLastActivityTime(strategy) {
+            return this.formatRelativeTime(strategy.updated_at);
+        },
+
+        getPriceChangeClass(change) {
+            if (!change || change === 0) return 'text-gray-400';
+            return change > 0 ? 'text-green-400' : 'text-red-400';
+        },
+
+        getPriceChangeIcon(change) {
+            if (!change || change === 0) return 'fas fa-minus';
+            return change > 0 ? 'fas fa-arrow-up' : 'fas fa-arrow-down';
+        },
+
+        getPnLIcon(value) {
+            if (!value || value === 0) return 'fas fa-minus';
+            return value > 0 ? 'fas fa-arrow-up' : 'fas fa-arrow-down';
+        },
+
+        getOverallTrendClass(strategy) {
+            const pnl = this.getStrategyProfit(strategy, 'total');
+            return this.getPnLClass(pnl);
+        },
+
+        getTrendIcon(strategy) {
+            const pnl = this.getStrategyProfit(strategy, 'total');
+            return this.getPnLIcon(pnl);
+        },
+
+        getROIBadgeClass(roi) {
+            if (!roi || roi === 0) return 'bg-gray-500/20 text-gray-400';
+            return roi > 0 ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400';
+        },
+
+        getROIBarStyle(roi) {
+            const width = Math.min(100, Math.abs((roi || 0) * 100));
+            return `width: ${width}%`;
+        },
+
+        getPeakLevelStyle(strategy) {
+            return 'top: 10%';
+        },
+
+        getBottomLevelStyle(strategy) {
+            return 'bottom: 10%';
+        },
+
+        getBottomPrice(strategy) {
+            const peak = strategy.peak_price || 0;
+            const range = strategy.range_pct || 0;
+            return peak * (1 - range / 100);
+        },
+
+        toggleGridLevels() {
+            this.showGridLevels = !this.showGridLevels;
+        },
+
+        toggleQuickStats(strategyId) {
+            this.showQuickStats[strategyId] = !this.showQuickStats[strategyId];
+        },
+
+        viewStrategyDetails(strategyId) {
+            window.location.href = `/strategies/${strategyId}`;
+        },
+
+        getAvgCycleTime(strategy) {
+            return '2.5h';
+        },
+
+        getBestLevel(strategy) {
+            return 'Poziom 5';
+        },
+
+        getTotalFees(strategy) {
+            return (strategy.stats?.profit_total || 0) * 0.1;
+        },
+
+        getNetProfit(strategy) {
+            const totalProfit = strategy.stats?.profit_total || 0;
+            const fees = this.getTotalFees(strategy);
+            return totalProfit - fees;
+        },
+
+        getTotalTrades(strategy) {
+            return strategy.stats?.cycles_completed ? strategy.stats.cycles_completed * 2 : 0;
+        },
+
+        getWinRate(strategy) {
+            const trades = this.getTotalTrades(strategy);
+            if (trades === 0) return '0%';
+            const winRate = Math.min(100, (strategy.stats?.cycles_completed || 0) / trades * 100);
+            return `${winRate.toFixed(1)}%`;
+        },
+
+        getStrategyUptime(strategy) {
+            if (!strategy.started_at) return 'N/A';
+            const start = new Date(strategy.started_at);
+            const now = new Date();
+            const diffHours = Math.floor((now - start) / (1000 * 60 * 60));
+            if (diffHours < 24) return `${diffHours}h`;
+            const diffDays = Math.floor(diffHours / 24);
+            return `${diffDays}d ${diffHours % 24}h`;
+        }
+    }));
+});
+</script>
+{% endblock %}

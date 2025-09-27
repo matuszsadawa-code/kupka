@@ -1,0 +1,630 @@
+{% extends "base.html" %}
+
+{% block title %}{{ strategy.name }} - Szczegóły Strategii{% endblock %}
+{% block page_title %}{{ strategy.name }}{% endblock %}
+{% block page_subtitle %}{{ strategy.symbol.replace('_', '/') }} • {{ strategy.status|title }}{% endblock %}
+
+{% block content %}
+<div class="main-content-wrapper strategy-details-container" x-data="strategyDetails()">
+    <!-- Strategy Header -->
+    <div class="dashboard-card mb-6">
+        <div class="card-content">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                <!-- Strategy Info -->
+                <div class="strategy-info flex-1">
+                    <div class="flex items-center space-x-4">
+                        <div class="strategy-status-indicator w-12 h-12 rounded-full flex items-center justify-center" 
+                            :class="getStatusClass(strategy.status)">
+                            <i :class="getStatusIcon(strategy.status) + ' text-xl'"></i>
+                        </div>
+                        <div class="flex flex-col">
+                            <h1 class="strategy-title text-2xl font-bold text-white mb-1">{{ strategy.name }}</h1>
+                            <div class="strategy-meta flex flex-wrap items-center gap-3 text-gray-400">
+                                <span class="flex items-center">
+                                    <i class="fas fa-chart-line mr-2"></i>
+                                    {{ strategy.symbol.replace('_', '/') }}
+                                </span>
+                                <span class="flex items-center">
+                                    <i class="fas fa-money-bill-wave mr-2"></i>
+                                    ${{ strategy.capital_usdt }}
+                                </span>
+                                <span class="flex items-center">
+                                    <i class="fas fa-percent mr-2"></i>
+                                    {{ strategy.step_pct }}% krok
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Strategy Actions -->
+                <div class="strategy-actions flex flex-wrap gap-3">
+                    <button 
+                        x-show="strategy.status !== 'active'"
+                        @click="activateStrategy"
+                        class="btn btn-success">
+                        <i class="fas fa-play mr-2"></i>
+                        Aktywuj
+                    </button>
+                    <button 
+                        x-show="strategy.status === 'active'"
+                        @click="pauseStrategy"
+                        class="btn btn-warning">
+                        <i class="fas fa-pause mr-2"></i>
+                        Wstrzymaj
+                    </button>
+                    <button 
+                        x-show="strategy.status === 'active'"
+                        @click="stopStrategy"
+                        class="btn btn-danger">
+                        <i class="fas fa-stop mr-2"></i>
+                        Zatrzymaj
+                    </button>
+                    <button 
+                        @click="cloneStrategy"
+                        class="btn btn-secondary">
+                        <i class="fas fa-copy mr-2"></i>
+                        Klonuj
+                    </button>
+                    <button 
+                        x-show="['draft', 'stopped'].includes(strategy.status)"
+                        @click="deleteStrategy"
+                        class="btn btn-danger">
+                        <i class="fas fa-trash mr-2"></i>
+                        Usuń
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Strategy Stats Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
+        <!-- Performance -->
+        <div class="dashboard-card">
+            <div class="card-content">
+                <h3 class="text-lg font-semibold mb-4 text-gray-200">
+                    <i class="fas fa-chart-line mr-2 text-green-500"></i>
+                    Wyniki
+                </h3>
+                <div class="space-y-3">
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">PnL (24h)</span>
+                        <span x-text="formatPnL(strategy.pnl_24h)" :class="getPnLClass(strategy.pnl_24h)"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">PnL (Całkowity)</span>
+                        <span x-text="formatPnL(strategy.pnl_total)" :class="getPnLClass(strategy.pnl_total)"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">ROI</span>
+                        <span x-text="formatPercentage(strategy.roi)" :class="getPnLClass(strategy.roi)"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Trade Stats -->
+        <div class="dashboard-card">
+            <div class="card-content">
+                <h3 class="text-lg font-semibold mb-4 text-gray-200">
+                    <i class="fas fa-exchange-alt mr-2 text-blue-500"></i>
+                    Statystyki
+                </h3>
+                <div class="space-y-3">
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Transakcje</span>
+                        <span class="text-gray-200" x-text="strategy.total_trades || 0"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Win Rate</span>
+                        <span class="text-gray-200" x-text="formatPercentage(strategy.win_rate || 0)"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Avg. Profit</span>
+                        <span class="text-gray-200" x-text="formatUSD(strategy.avg_profit || 0)"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Grid Info -->
+        <div class="dashboard-card">
+            <div class="card-content">
+                <h3 class="text-lg font-semibold mb-4 text-gray-200">
+                    <i class="fas fa-th mr-2 text-purple-500"></i>
+                    Grid
+                </h3>
+                <div class="space-y-3">
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Poziomy</span>
+                        <span class="text-gray-200" x-text="strategy.total_levels || 0"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Aktywne zlecenia</span>
+                        <span class="text-gray-200" x-text="strategy.active_orders || 0"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Zakres</span>
+                        <span class="text-gray-200" x-text="formatPercentage(strategy.range_pct)"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Risk Info -->
+        <div class="dashboard-card">
+            <div class="card-content">
+                <h3 class="text-lg font-semibold mb-4 text-gray-200">
+                    <i class="fas fa-shield-alt mr-2 text-yellow-500"></i>
+                    Ryzyko
+                </h3>
+                <div class="space-y-3">
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Dźwignia</span>
+                        <span class="text-gray-200" x-text="strategy.leverage + 'x'"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Margin</span>
+                        <span class="text-gray-200" x-text="formatUSD(strategy.margin_used || 0)"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Wykorzystanie</span>
+                        <span class="text-gray-200" x-text="formatPercentage(strategy.margin_ratio || 0)"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chart and Orders Section -->
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8">
+        <!-- TradingView Chart -->
+        <div class="dashboard-card xl:col-span-2">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="fas fa-chart-bar mr-2 text-blue-500"></i>
+                    Wykres
+                </h3>
+                <div class="flex items-center space-x-2">
+                    <button 
+                        @click="chartTimeframe = '1m'"
+                        :class="{'btn-primary': chartTimeframe === '1m', 'btn-secondary': chartTimeframe !== '1m'}"
+                        class="btn btn-sm">1m</button>
+                    <button 
+                        @click="chartTimeframe = '5m'"
+                        :class="{'btn-primary': chartTimeframe === '5m', 'btn-secondary': chartTimeframe !== '5m'}"
+                        class="btn btn-sm">5m</button>
+                    <button 
+                        @click="chartTimeframe = '15m'"
+                        :class="{'btn-primary': chartTimeframe === '15m', 'btn-secondary': chartTimeframe !== '15m'}"
+                        class="btn btn-sm">15m</button>
+                    <button 
+                        @click="chartTimeframe = '1h'"
+                        :class="{'btn-primary': chartTimeframe === '1h', 'btn-secondary': chartTimeframe !== '1h'}"
+                        class="btn btn-sm">1h</button>
+                    <button 
+                        @click="chartTimeframe = '4h'"
+                        :class="{'btn-primary': chartTimeframe === '4h', 'btn-secondary': chartTimeframe !== '4h'}"
+                        class="btn btn-sm">4h</button>
+                    <button 
+                        @click="chartTimeframe = '1d'"
+                        :class="{'btn-primary': chartTimeframe === '1d', 'btn-secondary': chartTimeframe !== '1d'}"
+                        class="btn btn-sm">1d</button>
+                </div>
+            </div>
+            <div class="card-content">
+                <div id="tradingview_chart" class="w-full h-[500px]"></div>
+            </div>
+        </div>
+
+        <!-- Grid Orders -->
+        <div class="dashboard-card">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="fas fa-table mr-2 text-purple-500"></i>
+                    Zlecenia
+                </h3>
+                <div class="flex items-center space-x-2">
+                    <button 
+                        @click="ordersFilter = 'all'"
+                        :class="{'btn-primary': ordersFilter === 'all', 'btn-secondary': ordersFilter !== 'all'}"
+                        class="btn btn-sm">Wszystkie</button>
+                    <button 
+                        @click="ordersFilter = 'active'"
+                        :class="{'btn-primary': ordersFilter === 'active', 'btn-secondary': ordersFilter !== 'active'}"
+                        class="btn btn-sm">Aktywne</button>
+                    <button 
+                        @click="ordersFilter = 'filled'"
+                        :class="{'btn-primary': ordersFilter === 'filled', 'btn-secondary': ordersFilter !== 'filled'}"
+                        class="btn btn-sm">Wykonane</button>
+                </div>
+            </div>
+            <div class="card-content">
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-700">
+                        <thead class="bg-gray-700">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Poziom</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Typ</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-gray-300 uppercase">Cena</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-gray-300 uppercase">Ilość</th>
+                                <th class="px-4 py-3 text-center text-xs font-medium text-gray-300 uppercase">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-700">
+                            <template x-for="order in filteredOrders" :key="order.id">
+                                <tr class="hover:bg-gray-700">
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-300" x-text="order.level"></td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">
+                                        <span :class="{
+                                            'text-green-500': order.side === 'buy',
+                                            'text-red-500': order.side === 'sell'
+                                        }" x-text="order.side.toUpperCase()"></span>
+                                    </td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-right text-gray-300" x-text="formatPrice(order.price)"></td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-right text-gray-300" x-text="formatQuantity(order.quantity)"></td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-center">
+                                        <span :class="{
+                                            'bg-green-500/20 text-green-500': order.status === 'filled',
+                                            'bg-blue-500/20 text-blue-500': order.status === 'active',
+                                            'bg-yellow-500/20 text-yellow-500': order.status === 'pending',
+                                            'bg-red-500/20 text-red-500': order.status === 'cancelled'
+                                        }" class="px-2 py-1 rounded text-xs" x-text="order.status.toUpperCase()"></span>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pt-4 text-center">
+                    <button 
+                        @click="showAllLevels = !showAllLevels" 
+                        class="text-sm text-gray-400 hover:text-gray-200">
+                        <span x-text="showAllLevels ? 'Pokaż mniej' : 'Pokaż wszystkie poziomy'"></span>
+                        <i :class="showAllLevels ? 'fa-chevron-up' : 'fa-chevron-down'" class="fas ml-1"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-8">
+        <!-- Recent Fills -->
+        <div class="dashboard-card">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="fas fa-exchange-alt mr-2 text-green-500"></i>
+                    Ostatnie transakcje
+                </h3>
+                <select 
+                    x-model="fillsLimit"
+                    @change="loadData()"
+                    class="select-input select-sm">
+                    <option value="10">10 pozycji</option>
+                    <option value="25">25 pozycji</option>
+                    <option value="50">50 pozycji</option>
+                </select>
+            </div>
+            <div class="card-content">
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-700">
+                        <thead class="bg-gray-700">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Data</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase">Typ</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-gray-300 uppercase">Cena</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-gray-300 uppercase">Ilość</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-gray-300 uppercase">PnL</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-700">
+                            <template x-for="fill in recentFills" :key="fill.id">
+                                <tr class="hover:bg-gray-700">
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-300" x-text="new Date(fill.created_at).toLocaleString()"></td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">
+                                        <span :class="{
+                                            'text-green-500': fill.side === 'buy',
+                                            'text-red-500': fill.side === 'sell'
+                                        }" x-text="fill.side.toUpperCase()"></span>
+                                    </td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-right text-gray-300" x-text="formatPrice(fill.price)"></td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-right text-gray-300" x-text="formatQuantity(fill.quantity)"></td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-right" :class="getPnLClass(fill.pnl)">
+                                        <span x-text="formatPnL(fill.pnl)"></span>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Live Events -->
+        <div class="dashboard-card">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="fas fa-bell mr-2 text-yellow-500"></i>
+                    Wydarzenia
+                </h3>
+                <div class="flex items-center space-x-3">
+                    <div class="flex items-center space-x-2">
+                        <input type="checkbox" id="autoScroll" x-model="autoScroll"
+                            class="rounded border-gray-600 text-blue-600 focus:ring-blue-500 bg-gray-700">
+                        <label for="autoScroll" class="text-sm text-gray-400">Auto-scroll</label>
+                    </div>
+                </div>
+            </div>
+            <div class="card-content">
+                <div class="overflow-y-auto max-h-[400px]" :class="{'auto-scroll': autoScroll}">
+                    <div class="divide-y divide-gray-700">
+                        <template x-for="event in liveEvents" :key="event.id">
+                            <div class="p-4 hover:bg-gray-700">
+                                <div class="flex items-start space-x-3">
+                                    <div class="flex-shrink-0">
+                                        <i :class="'fas ' + getEventIcon(event.event_type)"
+                                           :class="getEventClass(event.level)"></i>
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="text-sm text-gray-200" x-text="event.message"></p>
+                                        <div class="mt-1 flex items-center text-xs text-gray-400">
+                                            <span x-text="new Date(event.created_at).toLocaleString()"></span>
+                                            <span x-show="event.details" class="mx-1">•</span>
+                                            <span x-show="event.details" 
+                                                  x-text="event.details"
+                                                  class="text-gray-500"></span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://s3.tradingview.com/tv.js"></script>
+<script>
+// Strategy data passed from the server
+window.strategyData = {{ strategy|tojson }};
+
+// Initialize Alpine.js component
+document.addEventListener('alpine:init', () => {
+    Alpine.data('strategyDetails', () => {
+        return {
+            strategy: window.strategyData,
+            filteredOrders: [],
+            recentFills: [],
+            liveEvents: [],
+            loading: false,
+            showAllLevels: false,
+            ordersFilter: 'all',
+            fillsLimit: 50,
+            chartTimeframe: '1h',
+            autoScroll: true,
+            tradingViewWidget: null,
+            strategyId: window.strategyData.id,
+
+            async init() {
+                await this.loadData();
+                this.initTradingViewChart();
+                this.initWebSocket();
+            },
+
+            async loadData() {
+                this.loading = true;
+                try {
+                    // Load orders
+                    const ordersResponse = await fetch(`/api/v1/strategies/${this.strategyId}/orders`);
+                    const orders = await ordersResponse.json();
+                    this.filteredOrders = this.filterOrders(orders);
+
+                    // Load recent fills
+                    const fillsResponse = await fetch(`/api/v1/strategies/${this.strategyId}/fills?limit=${this.fillsLimit}`);
+                    this.recentFills = await fillsResponse.json();
+
+                    // Load recent events
+                    const eventsResponse = await fetch(`/api/v1/events?strategy_id=${this.strategyId}&limit=50`);
+                    this.liveEvents = await eventsResponse.json();
+                } catch (error) {
+                    console.error('Failed to load data:', error);
+                } finally {
+                    this.loading = false;
+                }
+            },
+
+            filterOrders(orders) {
+                if (this.ordersFilter === 'all') return orders;
+                return orders.filter(order => order.status === this.ordersFilter);
+            },
+
+            initTradingViewChart() {
+                const chartProperties = {
+                    width: '100%',
+                    height: 500,
+                    timeframe: this.chartTimeframe,
+                    symbol: this.strategy.symbol,
+                    interval: '1',
+                    timezone: 'Europe/Warsaw',
+                    theme: 'dark',
+                    style: '1',
+                    locale: 'pl',
+                    toolbar_bg: '#1a1a1a',
+                    enable_publishing: false,
+                    allow_symbol_change: false,
+                    container_id: 'tradingview_chart',
+                    hide_side_toolbar: false,
+                };
+
+                this.tradingViewWidget = new TradingView.widget(chartProperties);
+            },
+
+            initWebSocket() {
+                const ws = new WebSocket(`ws://${window.location.host}/ws`);
+                
+                ws.onmessage = (event) => {
+                    const data = JSON.parse(event.data);
+                    
+                    if (data.strategy_id !== this.strategyId) return;
+                    
+                    if (data.type === 'fill') {
+                        this.recentFills.unshift(data.fill);
+                        if (this.recentFills.length > this.fillsLimit) {
+                            this.recentFills.pop();
+                        }
+                    } else if (data.type === 'event') {
+                        this.liveEvents.unshift(data.event);
+                        if (this.autoScroll && this.liveEvents.length > 50) {
+                            this.liveEvents.pop();
+                        }
+                    }
+                };
+            },
+
+            formatPrice(price) {
+                return price ? `$${Number(price).toFixed(2)}` : '-';
+            },
+
+            formatQuantity(qty) {
+                return qty ? Number(qty).toFixed(4) : '-';
+            },
+
+            formatPnL(value) {
+                if (!value) return '$0.00';
+                const num = Number(value);
+                const prefix = num >= 0 ? '+$' : '-$';
+                return `${prefix}${Math.abs(num).toFixed(2)}`;
+            },
+
+            formatUSD(value) {
+                return value ? `$${Number(value).toFixed(2)}` : '$0.00';
+            },
+
+            formatPercentage(value) {
+                if (!value) return '0.00%';
+                const num = Number(value);
+                const prefix = num >= 0 ? '+' : '';
+                return `${prefix}${num.toFixed(2)}%`;
+            },
+
+            getPnLClass(value) {
+                if (!value) return 'text-gray-400';
+                return Number(value) >= 0 ? 'text-green-500' : 'text-red-500';
+            },
+
+            getEventIcon(eventType) {
+                const type = eventType.toLowerCase();
+                if (type.includes('fill')) return 'fa-exchange-alt';
+                if (type.includes('order')) return 'fa-file-alt';
+                if (type.includes('error')) return 'fa-exclamation-circle';
+                if (type.includes('warning')) return 'fa-exclamation-triangle';
+                if (type.includes('status')) return 'fa-info-circle';
+                return 'fa-bell';
+            },
+
+            getEventClass(level) {
+                switch (level?.toLowerCase()) {
+                    case 'error': return 'text-red-500';
+                    case 'warning': return 'text-yellow-500';
+                    case 'success': return 'text-green-500';
+                    default: return 'text-blue-500';
+                }
+            },
+
+            getStatusClass(status) {
+                const classes = {
+                    'active': 'bg-green-500/20 text-green-500',
+                    'paused': 'bg-yellow-500/20 text-yellow-500',
+                    'stopped': 'bg-red-500/20 text-red-500',
+                    'draft': 'bg-gray-500/20 text-gray-500'
+                };
+                return classes[status] || 'bg-gray-500/20 text-gray-500';
+            },
+
+            getStatusIcon(status) {
+                const icons = {
+                    'active': 'fas fa-play-circle',
+                    'paused': 'fas fa-pause-circle',
+                    'stopped': 'fas fa-stop-circle',
+                    'draft': 'fas fa-edit'
+                };
+                return icons[status] || 'fas fa-question-circle';
+            },
+
+            async activateStrategy() {
+                if (!confirm('Czy na pewno chcesz aktywować strategię?')) return;
+                await this.updateStrategyStatus('activate');
+            },
+
+            async pauseStrategy() {
+                if (!confirm('Czy na pewno chcesz wstrzymać strategię?')) return;
+                await this.updateStrategyStatus('pause');
+            },
+
+            async stopStrategy() {
+                if (!confirm('Czy na pewno chcesz zatrzymać strategię?')) return;
+                await this.updateStrategyStatus('stop');
+            },
+
+            async updateStrategyStatus(action) {
+                try {
+                    const response = await fetch(`/api/v1/strategies/${this.strategyId}/${action}`, {
+                        method: 'POST'
+                    });
+                    
+                    if (!response.ok) throw new Error('Failed to update strategy');
+                    
+                    const updatedStrategy = await response.json();
+                    this.strategy = updatedStrategy;
+                    
+                } catch (error) {
+                    console.error('Failed to update strategy:', error);
+                    alert('Wystąpił błąd podczas aktualizacji statusu strategii');
+                }
+            },
+
+            async cloneStrategy() {
+                try {
+                    const response = await fetch(`/api/v1/strategies/${this.strategyId}/clone`, {
+                        method: 'POST'
+                    });
+                    
+                    if (!response.ok) throw new Error('Failed to clone strategy');
+                    
+                    const clonedStrategy = await response.json();
+                    window.location.href = `/strategies/${clonedStrategy.id}`;
+                    
+                } catch (error) {
+                    console.error('Failed to clone strategy:', error);
+                    alert('Wystąpił błąd podczas klonowania strategii');
+                }
+            },
+
+            async deleteStrategy() {
+                if (!confirm('Czy na pewno chcesz usunąć strategię? Tej operacji nie można cofnąć!')) return;
+                
+                try {
+                    const response = await fetch(`/api/v1/strategies/${this.strategyId}`, {
+                        method: 'DELETE'
+                    });
+                    
+                    if (!response.ok) throw new Error('Failed to delete strategy');
+                    
+                    window.location.href = '/strategies';
+                    
+                } catch (error) {
+                    console.error('Failed to delete strategy:', error);
+                    alert('Wystąpił błąd podczas usuwania strategii');
+                }
+            }
+        };
+    });
+});
+</script>
+{% endblock %}

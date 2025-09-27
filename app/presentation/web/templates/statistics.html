@@ -1,0 +1,715 @@
+{% extends "base.html" %}
+
+{% block title %}Statystyki - Grid Futures Trader{% endblock %}
+{% block page_title %}Statystyki i Analityka{% endblock %}
+{% block page_subtitle %}Szczegółowa analiza wydajności strategii{% endblock %}
+
+{% block content %}
+<div class="main-content-wrapper statistics-container" x-data="statisticsPage()">
+    <!-- Time Range Selector -->
+    <div class="dashboard-card mb-6">
+        <div class="card-content">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div class="time-range-selector">
+                    <label class="filter-label">Okres analizy:</label>
+                    <div class="time-range-buttons">
+                        <template x-for="range in timeRanges" :key="range.value">
+                            <button 
+                                @click="setTimeRange(range.value)"
+                                :class="selectedTimeRange === range.value ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm'"
+                                x-text="range.label">
+                            </button>
+                        </template>
+                    </div>
+                </div>
+                
+                <div class="export-actions">
+                    <button @click="exportReport()" class="btn btn-outline btn-sm">
+                        <i class="fas fa-download"></i>
+                        Eksportuj Raport
+                    </button>
+                    <button @click="refreshData()" class="btn btn-outline btn-sm">
+                        <i class="fas fa-sync-alt" :class="{'fa-spin': loading}"></i>
+                        Odśwież
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Overview KPIs -->
+    <div class="kpi-grid mb-8">
+        <div class="kpi-card">
+            <div class="kpi-icon">
+                <i class="fas fa-chart-line"></i>
+            </div>
+            <div class="kpi-content">
+                <div class="kpi-value" :class="getPnLClass(overview.total_pnl)" x-text="formatCurrency(overview.total_pnl)"></div>
+                <div class="kpi-label">Całkowity PnL</div>
+                <div class="kpi-change" :class="getPnLClass(overview.pnl_change)" x-text="formatPercent(overview.pnl_change)"></div>
+            </div>
+        </div>
+
+        <div class="kpi-card">
+            <div class="kpi-icon">
+                <i class="fas fa-percentage"></i>
+            </div>
+            <div class="kpi-content">
+                <div class="kpi-value" :class="getPnLClass(overview.avg_roi)" x-text="formatPercent(overview.avg_roi)"></div>
+                <div class="kpi-label">Średni ROI</div>
+                <div class="kpi-change" x-text="'z ' + overview.active_strategies + ' strategii'"></div>
+            </div>
+        </div>
+
+        <div class="kpi-card">
+            <div class="kpi-icon">
+                <i class="fas fa-exchange-alt"></i>
+            </div>
+            <div class="kpi-content">
+                <div class="kpi-value" x-text="overview.total_trades"></div>
+                <div class="kpi-label">Łączne Transakcje</div>
+                <div class="kpi-change" x-text="formatPercent(overview.win_rate) + ' win rate'"></div>
+            </div>
+        </div>
+
+        <div class="kpi-card">
+            <div class="kpi-icon">
+                <i class="fas fa-coins"></i>
+            </div>
+            <div class="kpi-content">
+                <div class="kpi-value" x-text="formatCurrency(overview.total_volume)"></div>
+                <div class="kpi-label">Wolumen</div>
+                <div class="kpi-change" x-text="formatCurrency(overview.avg_daily_volume) + '/dzień'"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Section -->
+    <div class="charts-section mb-8">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- PnL Chart -->
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">Wykres PnL</h3>
+                    <div class="chart-controls">
+                        <select x-model="pnlChartType" @change="updatePnLChart()" class="select-input select-sm">
+                            <option value="cumulative">Skumulowany</option>
+                            <option value="daily">Dzienny</option>
+                            <option value="strategy">Per Strategia</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="card-content">
+                    <div class="chart-container">
+                        <canvas id="pnlChart" width="400" height="200"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Performance Distribution -->
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">Rozkład Wydajności</h3>
+                </div>
+                <div class="card-content">
+                    <div class="chart-container">
+                        <canvas id="performanceChart" width="400" height="200"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Volume Analysis -->
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">Analiza Wolumenu</h3>
+                </div>
+                <div class="card-content">
+                    <div class="chart-container">
+                        <canvas id="volumeChart" width="400" height="200"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Win Rate Trends -->
+            <div class="dashboard-card">
+                <div class="card-header">
+                    <h3 class="card-title">Trendy Win Rate</h3>
+                </div>
+                <div class="card-content">
+                    <div class="chart-container">
+                        <canvas id="winRateChart" width="400" height="200"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Strategy Comparison Table -->
+    <div class="dashboard-card mb-8">
+        <div class="card-header">
+            <h3 class="card-title">Porównanie Strategii</h3>
+            <div class="table-controls">
+                <select x-model="comparisonMetric" @change="sortStrategies()" class="select-input select-sm">
+                    <option value="pnl">PnL</option>
+                    <option value="roi">ROI</option>
+                    <option value="win_rate">Win Rate</option>
+                    <option value="volume">Wolumen</option>
+                    <option value="trades">Liczba Transakcji</option>
+                </select>
+            </div>
+        </div>
+        <div class="card-content">
+            <div class="table-responsive">
+                <table class="comparison-table">
+                    <thead>
+                        <tr>
+                            <th>Strategia</th>
+                            <th>Symbol</th>
+                            <th>Status</th>
+                            <th>PnL</th>
+                            <th>ROI</th>
+                            <th>Win Rate</th>
+                            <th>Transakcje</th>
+                            <th>Wolumen</th>
+                            <th>Avg. Cykl</th>
+                            <th>Sharpe Ratio</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="strategy in sortedStrategies" :key="strategy.id">
+                            <tr class="strategy-row" @click="viewStrategyDetails(strategy.id)">
+                                <td>
+                                    <div class="strategy-info">
+                                        <span class="strategy-name" x-text="strategy.name"></span>
+                                        <span class="strategy-age" x-text="getStrategyAge(strategy.created_at)"></span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="symbol-badge" x-text="strategy.symbol.replace('_', '/')"></span>
+                                </td>
+                                <td>
+                                    <span class="status-badge" :class="getStatusClass(strategy.status)" x-text="getStatusText(strategy.status)"></span>
+                                </td>
+                                <td>
+                                    <span :class="getPnLClass(strategy.pnl)" x-text="formatCurrency(strategy.pnl)"></span>
+                                </td>
+                                <td>
+                                    <span :class="getPnLClass(strategy.roi)" x-text="formatPercent(strategy.roi)"></span>
+                                </td>
+                                <td>
+                                    <div class="win-rate-cell">
+                                        <span x-text="formatPercent(strategy.win_rate)"></span>
+                                        <div class="win-rate-bar">
+                                            <div class="win-rate-fill" :style="'width: ' + strategy.win_rate + '%'"></div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span x-text="strategy.total_trades"></span>
+                                </td>
+                                <td>
+                                    <span x-text="formatCurrency(strategy.volume)"></span>
+                                </td>
+                                <td>
+                                    <span x-text="formatDuration(strategy.avg_cycle_time)"></span>
+                                </td>
+                                <td>
+                                    <span :class="getSharpeClass(strategy.sharpe_ratio)" x-text="strategy.sharpe_ratio?.toFixed(2) || 'N/A'"></span>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Risk Analysis -->
+    <div class="dashboard-card mb-8">
+        <div class="card-header">
+            <h3 class="card-title">Analiza Ryzyka</h3>
+        </div>
+        <div class="card-content">
+            <div class="risk-metrics-grid">
+                <div class="risk-metric">
+                    <div class="risk-label">Max Drawdown</div>
+                    <div class="risk-value text-red-400" x-text="formatPercent(riskMetrics.max_drawdown)"></div>
+                    <div class="risk-description">Największy spadek od szczytu</div>
+                </div>
+                
+                <div class="risk-metric">
+                    <div class="risk-label">Volatility</div>
+                    <div class="risk-value" x-text="formatPercent(riskMetrics.volatility)"></div>
+                    <div class="risk-description">Odchylenie standardowe zwrotów</div>
+                </div>
+                
+                <div class="risk-metric">
+                    <div class="risk-label">VaR (95%)</div>
+                    <div class="risk-value text-orange-400" x-text="formatCurrency(riskMetrics.var_95)"></div>
+                    <div class="risk-description">Value at Risk (95% confidence)</div>
+                </div>
+                
+                <div class="risk-metric">
+                    <div class="risk-label">Calmar Ratio</div>
+                    <div class="risk-value" :class="getSharpeClass(riskMetrics.calmar_ratio)" x-text="riskMetrics.calmar_ratio?.toFixed(2) || 'N/A'"></div>
+                    <div class="risk-description">Zwrot / Max Drawdown</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Performers -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <!-- Best Strategies -->
+        <div class="dashboard-card">
+            <div class="card-header">
+                <h3 class="card-title">Najlepsze Strategie</h3>
+            </div>
+            <div class="card-content">
+                <div class="performers-list">
+                    <template x-for="(strategy, index) in topPerformers" :key="strategy.id">
+                        <div class="performer-item" @click="viewStrategyDetails(strategy.id)">
+                            <div class="performer-rank" x-text="index + 1"></div>
+                            <div class="performer-info">
+                                <div class="performer-name" x-text="strategy.name"></div>
+                                <div class="performer-symbol" x-text="strategy.symbol.replace('_', '/')"></div>
+                            </div>
+                            <div class="performer-metrics">
+                                <div class="performer-pnl" :class="getPnLClass(strategy.pnl)" x-text="formatCurrency(strategy.pnl)"></div>
+                                <div class="performer-roi" x-text="formatPercent(strategy.roi)"></div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+
+        <!-- Worst Strategies -->
+        <div class="dashboard-card">
+            <div class="card-header">
+                <h3 class="card-title">Najgorsze Strategie</h3>
+            </div>
+            <div class="card-content">
+                <div class="performers-list">
+                    <template x-for="(strategy, index) in worstPerformers" :key="strategy.id">
+                        <div class="performer-item" @click="viewStrategyDetails(strategy.id)">
+                            <div class="performer-rank worst" x-text="index + 1"></div>
+                            <div class="performer-info">
+                                <div class="performer-name" x-text="strategy.name"></div>
+                                <div class="performer-symbol" x-text="strategy.symbol.replace('_', '/')"></div>
+                            </div>
+                            <div class="performer-metrics">
+                                <div class="performer-pnl" :class="getPnLClass(strategy.pnl)" x-text="formatCurrency(strategy.pnl)"></div>
+                                <div class="performer-roi" x-text="formatPercent(strategy.roi)"></div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading State -->
+    <div class="loading-state" x-show="loading">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+        </div>
+        <p class="loading-text">Ładowanie statystyk...</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+function statisticsPage() {
+    return {
+        loading: true,
+        selectedTimeRange: '7d',
+        pnlChartType: 'cumulative',
+        comparisonMetric: 'pnl',
+        
+        timeRanges: [
+            { value: '1d', label: '24h' },
+            { value: '7d', label: '7 dni' },
+            { value: '30d', label: '30 dni' },
+            { value: '90d', label: '3 miesiące' },
+            { value: '1y', label: '1 rok' },
+            { value: 'all', label: 'Wszystko' }
+        ],
+
+        overview: {
+            total_pnl: 0,
+            pnl_change: 0,
+            avg_roi: 0,
+            active_strategies: 0,
+            total_trades: 0,
+            win_rate: 0,
+            total_volume: 0,
+            avg_daily_volume: 0
+        },
+
+        strategies: [],
+        sortedStrategies: [],
+        topPerformers: [],
+        worstPerformers: [],
+        
+        riskMetrics: {
+            max_drawdown: 0,
+            volatility: 0,
+            var_95: 0,
+            calmar_ratio: 0
+        },
+
+        charts: {
+            pnl: null,
+            performance: null,
+            volume: null,
+            winRate: null
+        },
+
+        async init() {
+            await this.loadData();
+            this.initializeCharts();
+        },
+
+        async loadData() {
+            this.loading = true;
+            try {
+                const [overviewRes, strategiesRes, riskRes] = await Promise.all([
+                    fetch(`/api/v1/stats/overview?period=${this.selectedTimeRange}`),
+                    fetch(`/api/v1/stats/strategies?period=${this.selectedTimeRange}`),
+                    fetch(`/api/v1/stats/risk?period=${this.selectedTimeRange}`)
+                ]);
+
+                if (!overviewRes.ok || !strategiesRes.ok || !riskRes.ok) {
+                    throw new Error('Failed to load statistics');
+                }
+
+                this.overview = await overviewRes.json();
+                this.strategies = await strategiesRes.json();
+                this.riskMetrics = await riskRes.json();
+
+                this.processData();
+                this.updateCharts();
+
+            } catch (error) {
+                console.error('Error loading statistics:', error);
+                showToast('Błąd ładowania statystyk', 'error');
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        processData() {
+            // Sort strategies and get top/worst performers
+            this.sortStrategies();
+            
+            const sortedByPnL = [...this.strategies].sort((a, b) => (b.pnl || 0) - (a.pnl || 0));
+            this.topPerformers = sortedByPnL.slice(0, 5);
+            this.worstPerformers = sortedByPnL.slice(-5).reverse();
+        },
+
+        sortStrategies() {
+            this.sortedStrategies = [...this.strategies].sort((a, b) => {
+                switch (this.comparisonMetric) {
+                    case 'roi':
+                        return (b.roi || 0) - (a.roi || 0);
+                    case 'win_rate':
+                        return (b.win_rate || 0) - (a.win_rate || 0);
+                    case 'volume':
+                        return (b.volume || 0) - (a.volume || 0);
+                    case 'trades':
+                        return (b.total_trades || 0) - (a.total_trades || 0);
+                    default: // pnl
+                        return (b.pnl || 0) - (a.pnl || 0);
+                }
+            });
+        },
+
+        async setTimeRange(range) {
+            this.selectedTimeRange = range;
+            await this.loadData();
+        },
+
+        async refreshData() {
+            await this.loadData();
+            showToast('Statystyki zostały odświeżone', 'success');
+        },
+
+        initializeCharts() {
+            this.initPnLChart();
+            this.initPerformanceChart();
+            this.initVolumeChart();
+            this.initWinRateChart();
+        },
+
+        initPnLChart() {
+            const ctx = document.getElementById('pnlChart').getContext('2d');
+            this.charts.pnl = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'PnL',
+                        data: [],
+                        borderColor: '#00d4aa',
+                        backgroundColor: 'rgba(0, 212, 170, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: { color: '#9ca3af' }
+                        },
+                        x: {
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: { color: '#9ca3af' }
+                        }
+                    }
+                }
+            });
+        },
+
+        initPerformanceChart() {
+            const ctx = document.getElementById('performanceChart').getContext('2d');
+            this.charts.performance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Zyskowne', 'Stratne', 'Neutralne'],
+                    datasets: [{
+                        data: [0, 0, 0],
+                        backgroundColor: ['#10b981', '#ef4444', '#6b7280'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#9ca3af' }
+                        }
+                    }
+                }
+            });
+        },
+
+        initVolumeChart() {
+            const ctx = document.getElementById('volumeChart').getContext('2d');
+            this.charts.volume = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Wolumen',
+                        data: [],
+                        backgroundColor: '#10b981',
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: { color: '#9ca3af' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#9ca3af' }
+                        }
+                    }
+                }
+            });
+        },
+
+        initWinRateChart() {
+            const ctx = document.getElementById('winRateChart').getContext('2d');
+            this.charts.winRate = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Win Rate',
+                        data: [],
+                        borderColor: '#00d4aa',
+                        backgroundColor: 'rgba(0, 212, 170, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            min: 0,
+                            max: 100,
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: { 
+                                color: '#9ca3af',
+                                callback: function(value) {
+                                    return value + '%';
+                                }
+                            }
+                        },
+                        x: {
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: { color: '#9ca3af' }
+                        }
+                    }
+                }
+            });
+        },
+
+        updateCharts() {
+            this.updatePnLChart();
+            this.updatePerformanceChart();
+            this.updateVolumeChart();
+            this.updateWinRateChart();
+        },
+
+        async updatePnLChart() {
+            try {
+                const response = await fetch(`/api/v1/stats/pnl-chart?period=${this.selectedTimeRange}&type=${this.pnlChartType}`);
+                const data = await response.json();
+                
+                this.charts.pnl.data.labels = data.labels;
+                this.charts.pnl.data.datasets[0].data = data.values;
+                this.charts.pnl.update();
+            } catch (error) {
+                console.error('Error updating PnL chart:', error);
+            }
+        },
+
+        updatePerformanceChart() {
+            const profitable = this.strategies.filter(s => (s.pnl || 0) > 0).length;
+            const losing = this.strategies.filter(s => (s.pnl || 0) < 0).length;
+            const neutral = this.strategies.filter(s => (s.pnl || 0) === 0).length;
+            
+            this.charts.performance.data.datasets[0].data = [profitable, losing, neutral];
+            this.charts.performance.update();
+        },
+
+        async updateVolumeChart() {
+            try {
+                const response = await fetch(`/api/v1/stats/volume-chart?period=${this.selectedTimeRange}`);
+                const data = await response.json();
+                
+                this.charts.volume.data.labels = data.labels;
+                this.charts.volume.data.datasets[0].data = data.values;
+                this.charts.volume.update();
+            } catch (error) {
+                console.error('Error updating volume chart:', error);
+            }
+        },
+
+        async updateWinRateChart() {
+            try {
+                const response = await fetch(`/api/v1/stats/winrate-chart?period=${this.selectedTimeRange}`);
+                const data = await response.json();
+                
+                this.charts.winRate.data.labels = data.labels;
+                this.charts.winRate.data.datasets[0].data = data.values;
+                this.charts.winRate.update();
+            } catch (error) {
+                console.error('Error updating win rate chart:', error);
+            }
+        },
+
+        viewStrategyDetails(id) {
+            window.location.href = `/strategies/${id}`;
+        },
+
+        exportReport() {
+            const params = new URLSearchParams({
+                period: this.selectedTimeRange,
+                format: 'pdf'
+            });
+            window.open(`/api/v1/stats/export?${params}`, '_blank');
+        },
+
+        // Utility functions
+        getPnLClass(value) {
+            if (!value) return '';
+            return value > 0 ? 'text-neon-secondary' : value < 0 ? 'text-red-400' : '';
+        },
+
+        getSharpeClass(value) {
+            if (!value) return '';
+            if (value > 1) return 'text-neon-secondary';
+            if (value > 0.5) return 'text-yellow-400';
+            return 'text-red-400';
+        },
+
+        getStatusClass(status) {
+            const classes = {
+                'active': 'status-active',
+                'paused': 'status-paused',
+                'stopped': 'status-stopped',
+                'draft': 'status-draft'
+            };
+            return classes[status] || '';
+        },
+
+        getStatusText(status) {
+            const texts = {
+                'active': 'Aktywna',
+                'paused': 'Wstrzymana',
+                'stopped': 'Zatrzymana',
+                'draft': 'Szkic'
+            };
+            return texts[status] || status;
+        },
+
+        formatCurrency(value) {
+            if (!value) return '$0.00';
+            const sign = value > 0 ? '+' : '';
+            return `${sign}$${Math.abs(value).toFixed(2)}`;
+        },
+
+        formatPercent(value) {
+            if (!value) return '0.00%';
+            const sign = value > 0 ? '+' : '';
+            return `${sign}${value.toFixed(2)}%`;
+        },
+
+        formatDuration(minutes) {
+            if (!minutes) return 'N/A';
+            if (minutes < 60) return `${minutes}m`;
+            if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
+            return `${Math.floor(minutes / 1440)}d`;
+        },
+
+        getStrategyAge(createdAt) {
+            const now = new Date();
+            const created = new Date(createdAt);
+            const diffDays = Math.floor((now - created) / (1000 * 60 * 60 * 24));
+            
+            if (diffDays === 0) return 'Dziś';
+            if (diffDays === 1) return 'Wczoraj';
+            if (diffDays < 30) return `${diffDays} dni temu`;
+            if (diffDays < 365) return `${Math.floor(diffDays / 30)} mies. temu`;
+            return `${Math.floor(diffDays / 365)} lat temu`;
+        }
+    }
+}
+</script>
+{% endblock %}
